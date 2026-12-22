@@ -11,11 +11,12 @@ from anypdf2md.config.settings import AppConfig, PdfAction, load_config
 
 def test_default_config_values() -> None:
     cfg = AppConfig()
-    assert cfg.conversion.backend == "docling"
+    assert cfg.conversion.backend == "mineru"
+    assert cfg.conversion.fallback_backends == ["docling"]
     assert cfg.conversion.pdf_action == PdfAction.COPY
     assert cfg.conversion.compress_pdf is True
     assert cfg.conversion.enable_ocr is True
-    assert cfg.conversion.enable_formula_enrichment is True
+    assert cfg.conversion.enable_formula_enrichment is False
     assert cfg.metadata.fetch_doi is True
     assert cfg.llm.base_url == "http://localhost:1234/v1"
     assert cfg.llm.model == ""

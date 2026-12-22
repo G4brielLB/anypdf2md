@@ -64,7 +64,11 @@ class BackendRegistry:
 def create_default_registry() -> BackendRegistry:
     """Build the default registry with built-in backends."""
     from anypdf2md.backends.docling import DoclingBackend
+    from anypdf2md.backends.marker import MarkerBackend
+    from anypdf2md.backends.mineru import MinerUBackend
 
     registry = BackendRegistry()
     registry.register("docling", lambda cfg: DoclingBackend(cfg))
+    registry.register("marker", lambda cfg: MarkerBackend(cfg))
+    registry.register("mineru", lambda cfg: MinerUBackend(cfg))
     return registry

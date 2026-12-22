@@ -22,7 +22,7 @@ def test_cli_backends_lists_registered_backends() -> None:
 def test_cli_config_show_outputs_valid_json() -> None:
     result = runner.invoke(app, ["config", "show"])
     assert result.exit_code == 0
-    assert '"backend": "docling"' in result.stdout
+    assert '"backend": "mineru"' in result.stdout
 
 
 def test_cli_convert_creates_article_folder(

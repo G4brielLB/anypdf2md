@@ -40,15 +40,20 @@ class PathsConfig(BaseModel):
 class ConversionConfig(BaseModel):
     """PDF extraction and media handling settings."""
 
-    backend: str = "docling"
+    backend: str = "mineru"
     fallback_backends: list[str] = Field(default_factory=lambda: ["docling"])
     pdf_action: PdfAction = PdfAction.COPY
     compress_pdf: bool = True
     extract_figures: bool = True
     enable_ocr: bool = True
-    enable_formula_enrichment: bool = True
+    enable_formula_enrichment: bool = False
     min_figure_width: int = 80
     min_figure_height: int = 80
+    mineru_cmd: str = "mineru-kit"
+    mineru_tier: str = ""
+    marker_cmd: str = "marker_single"
+    marker_mode: str = "balanced"
+    backend_timeout_seconds: int = 600
 
 
 class CitekeyConfig(BaseModel):

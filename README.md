@@ -8,8 +8,8 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
 
 ## Status do Projeto
 
-- [x] **Fase 1**: Fundação do repositório, governança (`AGENTS.md`, `CLAUDE.md`), arquitetura SOLID, `config.toml`, CLI `anypdf2md`, compressão segura de PDF (`pypdf`), template Obsidian e backend `docling` (aprovado sobre `pymupdf`, removido como dependência desnecessária).
-- [ ] **Fase 2**: Backends acadêmicos plugáveis (`mineru`, `marker`) e benchmark completo.
+- [x] **Fase 1**: Fundação do repositório, governança (`AGENTS.md`, `CLAUDE.md`), arquitetura SOLID, `config.toml`, CLI `anypdf2md`, compressão segura de PDF (`pypdf`), template Obsidian e backend `docling`.
+- [x] **Fase 2**: Backends acadêmicos plugáveis (`mineru` padrão, `docling` fallback, `marker` opcional) e benchmark validado visualmente nos PDFs de amostra.
 - [ ] **Fase 3**: Pós-processamento acadêmico avançado, extração de metadados + DOI (opt-in/fail-safe) e refino de citekey/tabelas/equações.
 - [ ] **Fase 4**: Verificadores automáticos de qualidade e `conversion-report.md` detalhado.
 - [ ] **Fase 5**: Revisão seletiva com LLM local via LM Studio (`--review`).
@@ -20,8 +20,14 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
 ## Instalação (com `uv`)
 
 ```bash
-# Instalação completa (Docling + CLI + ferramentas de dev)
+# Instalação do anypdf2md (core + Docling + ferramentas de dev)
 uv sync --extra dev
+
+# Opcional: instalar MinerU e/ou Marker em ambientes isolados (sem conflito de dependências)
+uv tool install --python 3.12 mineru
+mineru-kit models download --tier standard --source huggingface
+
+uv tool install --python 3.12 marker-pdf
 ```
 
 ---
@@ -82,7 +88,7 @@ Leituras/Artigos/<citekey>/
 src/anypdf2md/
 ├── domain/        # Entidades puras (Document, Page, Table, Figure, Metadata) e Protocols (ISP/DIP)
 ├── config/        # Settings tipados via Pydantic + tomllib (zero valores hardcoded)
-├── backends/      # Adaptadores plugáveis (BackendRegistry, DoclingBackend, ...)
+├── backends/      # Adaptadores plugáveis (BackendRegistry, DoclingBackend, MinerUBackend, MarkerBackend)
 ├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, Writer, Pipeline)
 └── cli/           # CLI Typer + Rich
 ```

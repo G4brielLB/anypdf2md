@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from anypdf2md.backends.common import collect_and_rewrite_figures
 from anypdf2md.backends.docling import DoclingBackend
+from anypdf2md.backends.marker import MarkerBackend
+from anypdf2md.backends.mineru import MinerUBackend
 from anypdf2md.backends.registry import BackendNotAvailableError, BackendRegistry
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document, Figure, Table
@@ -93,3 +98,57 @@ def test_registry_raises_when_no_backend_available() -> None:
     registry = BackendRegistry()
     with pytest.raises(BackendNotAvailableError):
         registry.resolve("missing", ConversionConfig())
+
+
+def test_collect_and_rewrite_figures_decodes_base64_images(tmp_path: Path) -> None:
+    payload = base64.b64encode(b"fake-png-bytes").decode("ascii")
+    md = f"Intro\n\n![Architecture](data:image/png;base64,{payload})\n\nEnd"
+    rewritten, figures = collect_and_rewrite_figures(md, tmp_path, extract_figures=True)
+
+    assert len(figures) == 1
+    assert figures[0].filename == "fig_001.png"
+    assert figures[0].image_bytes == b"fake-png-bytes"
+    assert figures[0].caption == "Architecture"
+    assert "![Architecture](figures/fig_001.png)" in rewritten
+    assert "data:image" not in rewritten
+
+
+def test_mineru_and_marker_report_unavailable_when_binary_missing() -> None:
+    cfg = ConversionConfig(mineru_cmd="nonexistent_mineru_bin", marker_cmd="nonexistent_marker_bin")
+    assert MinerUBackend(cfg).is_available() is False
+    assert MarkerBackend(cfg).is_available() is False
+
+
+def test_mineru_backend_parses_subprocess_output(
+    sample_minimal_pdf: Path,
+    tmp_path: Path,
+) -> None:
+    def _fake_run(cmd: list[str], **_kwargs: object) -> object:
+        out_idx = cmd.index("--output") + 1
+        out_dir = Path(cmd[out_idx])
+        img_b64 = base64.b64encode(b"jpegdata").decode("ascii")
+        content = (
+            "# Paper Title\n\n## 1. Intro\n\n$$E = mc^2$$\n\n"
+            f"![](data:image/jpeg;base64,{img_b64})\n"
+        )
+        (out_dir / "result.md").write_text(content, encoding="utf-8")
+
+        class _Proc:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+
+        return _Proc()
+
+    backend = MinerUBackend(ConversionConfig())
+    with (
+        patch.object(backend, "_resolve_executable", return_value="/usr/local/bin/mineru-kit"),
+        patch("anypdf2md.backends.mineru.subprocess.run", side_effect=_fake_run),
+    ):
+        doc = backend.convert(sample_minimal_pdf)
+
+    assert doc.backend_name == "mineru"
+    assert len(doc.figures) == 1
+    assert doc.figures[0].filename == "fig_001.jpg"
+    assert "$$E = mc^2$$" in doc.markdown
+    assert len(doc.sections) == 2

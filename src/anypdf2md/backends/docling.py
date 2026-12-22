@@ -82,11 +82,13 @@ class DoclingBackend:
             return self._converter
 
         from docling.datamodel.base_models import InputFormat
-        from docling.datamodel.pipeline_options import PdfPipelineOptions
+        from docling.datamodel.pipeline_options import OcrMacOptions, PdfPipelineOptions
         from docling.document_converter import DocumentConverter, PdfFormatOption
 
         pipeline_options = PdfPipelineOptions()
         pipeline_options.do_ocr = self._config.enable_ocr
+        if self._config.enable_ocr and importlib.util.find_spec("ocrmac") is not None:
+            pipeline_options.ocr_options = OcrMacOptions()
         pipeline_options.do_table_structure = True
         pipeline_options.generate_picture_images = self._config.extract_figures
         if hasattr(pipeline_options, "do_formula_enrichment"):

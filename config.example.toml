@@ -12,8 +12,8 @@ articles_subdir = "Leituras/Artigos"
 note_template = ""
 
 [conversion]
-# Active backend: "docling" (Phase 2 adds "mineru" and "marker")
-backend = "docling"
+# Active backend: "mineru" (default) | "docling" | "marker"
+backend = "mineru"
 # Ordered fallback backends if the primary backend is unavailable or fails
 fallback_backends = ["docling"]
 # How to handle the source PDF inside <citekey>/: "copy" | "symlink" | "none"
@@ -24,11 +24,19 @@ compress_pdf = true
 extract_figures = true
 # Run OCR automatically on scanned pages
 enable_ocr = true
-# Convert detected math formulas to LaTeX ($$...$$)
-enable_formula_enrichment = true
+# Convert detected math formulas to LaTeX in Docling (slow/experimental on transformers 5.x)
+enable_formula_enrichment = false
 # Minimum figure dimensions in pixels to avoid saving tiny icons/artifacts
 min_figure_width = 80
 min_figure_height = 80
+# External CLI executables for isolated MinerU / Marker backends (installed via `uv tool install`)
+mineru_cmd = "mineru-kit"
+# Optional MinerU parse tier: "" (auto) | "flash" | "basic" | "standard" | "advanced"
+mineru_tier = ""
+marker_cmd = "marker_single"
+# Marker conversion mode: "auto" | "fast" | "balanced" | "accurate"
+marker_mode = "balanced"
+backend_timeout_seconds = 600
 
 [citekey]
 # Better BibTeX compatible pattern tokens: [auth], [year], [shorttitle]

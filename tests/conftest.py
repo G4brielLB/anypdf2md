@@ -1,0 +1,27 @@
+"""Shared pytest fixtures using minimal synthetic PDFs built with pypdf."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from pypdf import PdfWriter
+
+
+@pytest.fixture
+def sample_minimal_pdf(tmp_path: Path) -> Path:
+    """Create a valid minimal local PDF with embedded bibliographic metadata."""
+    pdf_path = tmp_path / "Smith - 2024 - Edge Vision.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    writer.add_metadata(
+        {
+            "/Title": "Edge Vision for Precision Livestock",
+            "/Author": "Alice Smith; Bob Jones",
+            "/Keywords": "edge ai, computer vision, livestock",
+            "/CreationDate": "D:20240501120000Z",
+        }
+    )
+    with pdf_path.open("wb") as fh:
+        writer.write(fh)
+    return pdf_path

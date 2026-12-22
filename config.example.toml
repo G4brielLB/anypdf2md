@@ -1,0 +1,66 @@
+# anypdf2md configuration example
+# Copy this file to `config.local.toml` (gitignored) or `config.toml` and adjust paths.
+
+[paths]
+# Root path of your Obsidian vault (leave empty to output into ./output)
+# Example on macOS with iCloud Drive:
+# vault_path = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault"
+vault_path = ""
+# Subfolder inside vault_path (or output dir) where each <citekey>/ folder is created
+articles_subdir = "Leituras/Artigos"
+# Path to custom Jinja2 note template (empty uses built-in templates/reading_note.md.j2)
+note_template = ""
+
+[conversion]
+# Active backend: "docling" (Phase 2 adds "mineru" and "marker")
+backend = "docling"
+# Ordered fallback backends if the primary backend is unavailable or fails
+fallback_backends = ["docling"]
+# How to handle the source PDF inside <citekey>/: "copy" | "symlink" | "none"
+pdf_action = "copy"
+# Compress the copied PDF losslessly (when possible) before saving it to the vault
+compress_pdf = true
+# Extract embedded images/figures to <citekey>/figures/
+extract_figures = true
+# Run OCR automatically on scanned pages
+enable_ocr = true
+# Convert detected math formulas to LaTeX ($$...$$)
+enable_formula_enrichment = true
+# Minimum figure dimensions in pixels to avoid saving tiny icons/artifacts
+min_figure_width = 80
+min_figure_height = 80
+
+[citekey]
+# Better BibTeX compatible pattern tokens: [auth], [year], [shorttitle]
+pattern = "[auth][year][shorttitle]"
+# Convert citekey to lowercase
+lowercase = true
+# Strip accents and non-alphanumeric characters
+ascii_only = true
+
+[metadata]
+# Attempt to enrich bibliographic metadata via DOI lookup (sends ONLY the DOI).
+# Fail-safe: if offline or unavailable, conversion continues normally.
+fetch_doi = true
+doi_timeout_seconds = 5.0
+
+[note]
+# Default Dataview-friendly frontmatter values
+default_type = "article"
+default_status = "a-ler"
+default_tags = ["leitura/artigo"]
+# Extra custom frontmatter key/value pairs merged into generated notes
+extra_frontmatter = {}
+
+[llm]
+# Optional local LLM review (--review), implemented in Phase 5.
+# Privacy guard: only local hosts (localhost / 127.0.0.1) are allowed by default.
+enabled = false
+base_url = "http://localhost:1234/v1"
+# Leave empty ("") or "auto" to auto-detect the currently loaded model in LM Studio.
+# Example explicit model: "qwen/qwen3.5-9b"
+model = ""
+allow_remote_host = false
+timeout_seconds = 120.0
+max_tokens = 4096
+temperature = 0.0

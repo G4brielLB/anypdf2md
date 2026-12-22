@@ -1,0 +1,103 @@
+# anypdf2md
+
+Conversor **100% local** de artigos científicos em PDF para Markdown de alta qualidade, pronto para o seu vault do Obsidian (compatível com **Dataview** e **Better BibTeX / Zotero**).
+
+> **Privacidade como requisito**: nenhum conteúdo de PDF (texto, imagens ou páginas) sai da máquina. A revisão opcional com LLM (Fase 5) roda exclusivamente em servidor local (LM Studio), e o enriquecimento opcional por DOI envia apenas o DOI e falha silenciosamente caso offline.
+
+---
+
+## Status do Projeto
+
+- [x] **Fase 1**: Fundação do repositório, governança (`AGENTS.md`, `CLAUDE.md`), arquitetura SOLID, `config.toml`, CLI `anypdf2md`, compressão segura de PDF (`pypdf`), template Obsidian e backend `docling` (aprovado sobre `pymupdf`, removido como dependência desnecessária).
+- [ ] **Fase 2**: Backends acadêmicos plugáveis (`mineru`, `marker`) e benchmark completo.
+- [ ] **Fase 3**: Pós-processamento acadêmico avançado, extração de metadados + DOI (opt-in/fail-safe) e refino de citekey/tabelas/equações.
+- [ ] **Fase 4**: Verificadores automáticos de qualidade e `conversion-report.md` detalhado.
+- [ ] **Fase 5**: Revisão seletiva com LLM local via LM Studio (`--review`).
+- [ ] **Fase 6**: Polimento, documentação de extensibilidade e empacotamento open source.
+
+---
+
+## Instalação (com `uv`)
+
+```bash
+# Instalação completa (Docling + CLI + ferramentas de dev)
+uv sync --extra dev
+```
+
+---
+
+## Configuração
+
+Copie `config.example.toml` para `config.local.toml` (ignorado pelo Git) e ajuste seus caminhos:
+
+```bash
+cp config.example.toml config.local.toml
+```
+
+Exemplo para um vault no iCloud Drive do macOS:
+
+```toml
+[paths]
+vault_path = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault"
+articles_subdir = "Leituras/Artigos"
+```
+
+---
+
+## Uso da CLI
+
+```bash
+# Converter um PDF com o backend configurado
+uv run anypdf2md convert artigo.pdf
+
+# Escolher backend e pasta de saída explicitamente
+uv run anypdf2md convert artigo.pdf --backend docling --output ./output
+
+# Listar backends disponíveis
+uv run anypdf2md backends
+
+# Comparar backends lado a lado em múltiplos PDFs
+uv run anypdf2md compare tests/samples/artigo1.pdf --backends docling,mineru,marker
+
+# Inspecionar a configuração ativa
+uv run anypdf2md config show
+```
+
+### Estrutura gerada por artigo
+
+```text
+Leituras/Artigos/<citekey>/
+  <citekey>.md            # Nota Obsidian com frontmatter Dataview + seções preservadas
+  figures/                # Figuras extraídas
+  <citekey>.pdf           # Cópia comprimida (ou symlink / omitido, configurável)
+  meta.json               # Metadados estruturados e métricas da conversão
+  conversion-report.md    # Resumo, economia de compressão, avisos e log de revisão
+```
+
+---
+
+## Arquitetura (SOLID)
+
+```text
+src/anypdf2md/
+├── domain/        # Entidades puras (Document, Page, Table, Figure, Metadata) e Protocols (ISP/DIP)
+├── config/        # Settings tipados via Pydantic + tomllib (zero valores hardcoded)
+├── backends/      # Adaptadores plugáveis (BackendRegistry, DoclingBackend, ...)
+├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, Writer, Pipeline)
+└── cli/           # CLI Typer + Rich
+```
+
+Blocos HTML delimitados (`<!-- anypdf2md:reading-notes:start/end -->` e `<!-- anypdf2md:zotero:start/end -->`) preservam anotações manuais e futuras sincronizações com o Zotero quando uma nota é regenerada.
+
+---
+
+## Desenvolvimento e Testes
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src tests
+uv run pytest
+```
+
+Consulte `AGENTS.md` e `CLAUDE.md` para as diretrizes de contribuição do repositório.

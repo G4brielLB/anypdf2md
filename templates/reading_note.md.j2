@@ -1,0 +1,38 @@
+---
+{{ frontmatter_yaml }}---
+
+# {{ title }}
+
+<!-- anypdf2md:reading-notes:start -->
+## Por que ler
+
+
+## Resumo
+{% if abstract %}
+> [!abstract] Abstract original
+> {{ abstract | replace('\n', '\n> ') }}
+
+{% endif %}
+
+## O que eu achei
+
+
+## Relação com outras leituras
+Ligue aqui as leituras parecidas ou contrárias, com [[links]].
+
+- 
+
+## Tarefas
+- [ ] 
+<!-- anypdf2md:reading-notes:end -->
+
+<!-- anypdf2md:zotero:start -->
+## Anotações do Zotero
+<!-- Reservado para sincronização futura com Zotero (Seção/Subseção: Trecho -> Anotação) -->
+<!-- anypdf2md:zotero:end -->
+
+<!-- anypdf2md:content:start -->
+## Conteúdo do Artigo
+
+{{ body_markdown }}
+<!-- anypdf2md:content:end -->

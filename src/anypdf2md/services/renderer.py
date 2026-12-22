@@ -1,0 +1,153 @@
+"""Jinja2-based Obsidian note renderer with Dataview frontmatter and preserved user blocks."""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import yaml
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
+from anypdf2md.config.settings import NoteConfig, PathsConfig, PdfAction
+from anypdf2md.domain.models import Document
+
+_PRESERVED_BLOCKS: tuple[str, ...] = (
+    "reading-notes",
+    "zotero",
+)
+
+
+class JinjaNoteRenderer:
+    """Renders the Obsidian Markdown note from a configurable Jinja2 template."""
+
+    def __init__(
+        self,
+        note_config: NoteConfig,
+        paths_config: PathsConfig,
+        pdf_action: PdfAction = PdfAction.COPY,
+    ) -> None:
+        self._note_config = note_config
+        self._paths_config = paths_config
+        self._pdf_action = pdf_action
+
+    def render(
+        self,
+        document: Document,
+        citekey: str,
+        *,
+        reviewed_by_llm: bool = False,
+        existing_note_content: str | None = None,
+    ) -> str:
+        template_path = self._resolve_template_path()
+        env = Environment(
+            loader=FileSystemLoader(str(template_path.parent)),
+            autoescape=False,
+            trim_blocks=True,
+            lstrip_blocks=True,
+            undefined=StrictUndefined,
+        )
+        template = env.get_template(template_path.name)
+
+        frontmatter = self._build_frontmatter(
+            document=document,
+            citekey=citekey,
+            reviewed_by_llm=reviewed_by_llm,
+        )
+        frontmatter_yaml = yaml.safe_dump(
+            frontmatter,
+            sort_keys=False,
+            allow_unicode=True,
+            default_flow_style=False,
+        )
+
+        title = document.metadata.title.strip() or document.source_pdf.stem
+        rendered = template.render(
+            frontmatter_yaml=frontmatter_yaml,
+            frontmatter=frontmatter,
+            citekey=citekey,
+            title=title,
+            abstract=document.metadata.abstract.strip(),
+            body_markdown=document.markdown.strip(),
+            document=document,
+        )
+
+        if existing_note_content:
+            rendered = self._restore_preserved_blocks(rendered, existing_note_content)
+
+        return rendered.rstrip() + "\n"
+
+    def _resolve_template_path(self) -> Path:
+        configured = self._paths_config.note_template.strip()
+        if configured:
+            path = Path(configured).expanduser()
+            if not path.is_file():
+                raise FileNotFoundError(f"Configured note template not found: {path}")
+            return path
+
+        # Locate default templates/reading_note.md.j2 relative to repository root
+        repo_template = Path(__file__).resolve().parents[3] / "templates" / "reading_note.md.j2"
+        if repo_template.is_file():
+            return repo_template
+
+        cwd_template = Path.cwd() / "templates" / "reading_note.md.j2"
+        if cwd_template.is_file():
+            return cwd_template
+
+        raise FileNotFoundError("Default note template 'templates/reading_note.md.j2' not found.")
+
+    def _build_frontmatter(
+        self,
+        *,
+        document: Document,
+        citekey: str,
+        reviewed_by_llm: bool,
+    ) -> dict[str, Any]:
+        meta = document.metadata
+        title = meta.title.strip() or document.source_pdf.stem
+        pdf_link = f"[[{citekey}.pdf]]" if self._pdf_action != PdfAction.NONE else ""
+
+        tags = list(self._note_config.default_tags)
+        frontmatter: dict[str, Any] = {
+            "type": self._note_config.default_type,
+            "citekey": citekey,
+            "title": title,
+            "authors": list(meta.authors),
+            "year": meta.year,
+            "journal": meta.journal or None,
+            "doi": meta.doi or None,
+            "url": meta.url or (f"https://doi.org/{meta.doi}" if meta.doi else None),
+            "tags": tags,
+            "keywords": list(meta.keywords),
+            "status": self._note_config.default_status,
+            "rating": None,
+            "project": None,
+            "added": date.today().isoformat(),
+            "read_date": None,
+            "pdf": pdf_link or None,
+            "zotero_key": meta.zotero_key or None,
+            "converter": document.backend_name,
+            "reviewed_by_llm": reviewed_by_llm,
+        }
+        frontmatter.update(self._note_config.extra_frontmatter)
+        return frontmatter
+
+    @staticmethod
+    def _restore_preserved_blocks(new_content: str, existing_content: str) -> str:
+        """Keep user-edited delimited blocks intact when regenerating an existing note."""
+        result = new_content
+        for block_name in _PRESERVED_BLOCKS:
+            pattern = re.compile(
+                rf"(<!-- anypdf2md:{block_name}:start -->.*?<!-- anypdf2md:{block_name}:end -->)",
+                re.DOTALL,
+            )
+            old_match = pattern.search(existing_content)
+            if old_match and pattern.search(result):
+                preserved = old_match.group(1)
+
+                def _replace(_match: re.Match[str], text: str = preserved) -> str:
+                    return text
+
+                result = pattern.sub(_replace, result, count=1)
+        return result

@@ -1,0 +1,28 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Local config & secrets (never commit personal paths)
+config.local.toml
+.env
+.env.*
+
+# Sample PDFs & generated outputs (copyrighted papers must never be committed)
+tests/samples/*.pdf
+tests/samples/**/*.pdf
+!tests/samples/.gitkeep
+output/
+benchmark-results/
+
+# OS / Editors
+.DS_Store
+.vscode/
+.idea/

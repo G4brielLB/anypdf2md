@@ -1,0 +1,108 @@
+"""Main conversion pipeline orchestrator depending solely on domain protocols (DIP)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+
+from anypdf2md.domain.models import ConversionResult, QualityIssue, ReviewEdit
+from anypdf2md.domain.protocols import (
+    ArticleWriter,
+    CitekeyGenerator,
+    LlmReviewer,
+    MetadataExtractor,
+    NoteRenderer,
+    PdfBackend,
+    PostProcessor,
+    QualityChecker,
+)
+
+
+class ConversionPipeline:
+    """Coordinates PDF extraction, post-processing, QA, optional LLM review, and writing."""
+
+    def __init__(
+        self,
+        backend: PdfBackend,
+        citekey_generator: CitekeyGenerator,
+        note_renderer: NoteRenderer,
+        article_writer: ArticleWriter,
+        *,
+        post_processors: Sequence[PostProcessor] = (),
+        metadata_extractors: Sequence[MetadataExtractor] = (),
+        quality_checkers: Sequence[QualityChecker] = (),
+        llm_reviewer: LlmReviewer | None = None,
+        default_output_root: Path | None = None,
+    ) -> None:
+        self._backend = backend
+        self._citekey_generator = citekey_generator
+        self._note_renderer = note_renderer
+        self._article_writer = article_writer
+        self._post_processors = list(post_processors)
+        self._metadata_extractors = list(metadata_extractors)
+        self._quality_checkers = list(quality_checkers)
+        self._llm_reviewer = llm_reviewer
+        self._default_output_root = default_output_root
+
+    def run(
+        self,
+        pdf_path: Path,
+        *,
+        output_root: Path | None = None,
+        review: bool = False,
+        citekey_override: str | None = None,
+    ) -> ConversionResult:
+        resolved_pdf = pdf_path.expanduser().resolve()
+        if not resolved_pdf.is_file():
+            raise FileNotFoundError(f"PDF file not found: {resolved_pdf}")
+
+        document = self._backend.convert(resolved_pdf)
+
+        for processor in self._post_processors:
+            document = processor.process(document)
+
+        for extractor in self._metadata_extractors:
+            document.metadata = extractor.extract(document)
+
+        issues: list[QualityIssue] = []
+        for checker in self._quality_checkers:
+            issues.extend(checker.check(document))
+
+        review_edits: list[ReviewEdit] = []
+        reviewed_by_llm = False
+        if review and self._llm_reviewer is not None:
+            document, review_edits = self._llm_reviewer.review(document, issues)
+            reviewed_by_llm = True
+
+        citekey = citekey_override or self._citekey_generator.generate(
+            document.metadata,
+            resolved_pdf,
+        )
+
+        resolved_output_root = output_root or self._default_output_root
+        existing_note_content = self._read_existing_note(citekey, resolved_output_root)
+        note_markdown = self._note_renderer.render(
+            document,
+            citekey,
+            reviewed_by_llm=reviewed_by_llm,
+            existing_note_content=existing_note_content,
+        )
+
+        return self._article_writer.write(
+            document=document,
+            citekey=citekey,
+            note_markdown=note_markdown,
+            issues=issues,
+            review_edits=review_edits,
+            reviewed_by_llm=reviewed_by_llm,
+            output_root=resolved_output_root,
+        )
+
+    @staticmethod
+    def _read_existing_note(citekey: str, output_root: Path | None) -> str | None:
+        if output_root is None:
+            return None
+        candidate = output_root.expanduser() / citekey / f"{citekey}.md"
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8")
+        return None

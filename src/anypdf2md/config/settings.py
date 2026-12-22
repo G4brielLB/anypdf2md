@@ -1,0 +1,139 @@
+"""Application settings loaded from config.toml without hardcoded user paths."""
+
+from __future__ import annotations
+
+import tomllib
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class PdfAction(StrEnum):
+    """Strategy for placing the original PDF inside the article output directory."""
+
+    COPY = "copy"
+    SYMLINK = "symlink"
+    NONE = "none"
+
+
+class PathsConfig(BaseModel):
+    """Filesystem locations for the Obsidian vault, articles folder, and templates."""
+
+    vault_path: str = ""
+    articles_subdir: str = "Leituras/Artigos"
+    note_template: str = ""
+
+    def resolve_output_root(self, fallback_root: Path | None = None) -> Path:
+        """Resolve the target articles directory without hardcoding machine paths."""
+        if self.vault_path.strip():
+            base = Path(self.vault_path).expanduser()
+        elif fallback_root is not None:
+            base = fallback_root
+        else:
+            base = Path.cwd() / "output"
+        return base / self.articles_subdir if self.articles_subdir.strip() else base
+
+
+class ConversionConfig(BaseModel):
+    """PDF extraction and media handling settings."""
+
+    backend: str = "docling"
+    fallback_backends: list[str] = Field(default_factory=lambda: ["docling"])
+    pdf_action: PdfAction = PdfAction.COPY
+    compress_pdf: bool = True
+    extract_figures: bool = True
+    enable_ocr: bool = True
+    enable_formula_enrichment: bool = True
+    min_figure_width: int = 80
+    min_figure_height: int = 80
+
+
+class CitekeyConfig(BaseModel):
+    """Better BibTeX compatible citekey generation rules."""
+
+    pattern: str = "[auth][year][shorttitle]"
+    lowercase: bool = True
+    ascii_only: bool = True
+
+
+class MetadataConfig(BaseModel):
+    """Bibliographic metadata extraction and optional DOI lookup settings."""
+
+    fetch_doi: bool = True
+    doi_timeout_seconds: float = 5.0
+
+
+class NoteConfig(BaseModel):
+    """Dataview-friendly frontmatter defaults."""
+
+    default_type: str = "article"
+    default_status: str = "a-ler"
+    default_tags: list[str] = Field(default_factory=lambda: ["leitura/artigo"])
+    extra_frontmatter: dict[str, Any] = Field(default_factory=dict)
+
+
+class LlmConfig(BaseModel):
+    """Local OpenAI-compatible LLM reviewer settings (privacy-first)."""
+
+    enabled: bool = False
+    base_url: str = "http://localhost:1234/v1"
+    model: str = ""
+    allow_remote_host: bool = False
+    timeout_seconds: float = 120.0
+    max_tokens: int = 4096
+    temperature: float = 0.0
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str) -> str:
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError(f"Invalid LLM base_url: {value!r}")
+        return value.rstrip("/")
+
+    def is_local_endpoint(self) -> bool:
+        """Return True if base_url targets the local machine only."""
+        host = (urlparse(self.base_url).hostname or "").lower()
+        return host in {"localhost", "127.0.0.1", "::1"}
+
+
+class AppConfig(BaseModel):
+    """Root application configuration."""
+
+    paths: PathsConfig = Field(default_factory=PathsConfig)
+    conversion: ConversionConfig = Field(default_factory=ConversionConfig)
+    citekey: CitekeyConfig = Field(default_factory=CitekeyConfig)
+    metadata: MetadataConfig = Field(default_factory=MetadataConfig)
+    note: NoteConfig = Field(default_factory=NoteConfig)
+    llm: LlmConfig = Field(default_factory=LlmConfig)
+
+
+DEFAULT_CONFIG_CANDIDATES: tuple[str, ...] = (
+    "config.local.toml",
+    "config.toml",
+)
+
+
+def load_config(config_path: Path | None = None) -> AppConfig:
+    """Load AppConfig from an explicit TOML path or default project candidates."""
+    resolved_path: Path | None = None
+    if config_path is not None:
+        resolved_path = config_path.expanduser()
+        if not resolved_path.is_file():
+            raise FileNotFoundError(f"Config file not found: {resolved_path}")
+    else:
+        for candidate_name in DEFAULT_CONFIG_CANDIDATES:
+            candidate = Path.cwd() / candidate_name
+            if candidate.is_file():
+                resolved_path = candidate
+                break
+
+    if resolved_path is None:
+        return AppConfig()
+
+    with resolved_path.open("rb") as fh:
+        raw_data = tomllib.load(fh)
+    return AppConfig.model_validate(raw_data)

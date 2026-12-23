@@ -12,11 +12,20 @@ from rich.table import Table as RichTable
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
 from anypdf2md.config.settings import AppConfig, PdfAction, load_config
+from anypdf2md.domain.models import IssueSeverity
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
 from anypdf2md.postprocess import (
     AcademicNoisePostProcessor,
     AcademicStructurePostProcessor,
     FigureAndTablePostProcessor,
+    PageAlignmentPostProcessor,
+)
+from anypdf2md.quality import (
+    FigureCaptionChecker,
+    FrontmatterQualityChecker,
+    ReadingOrderChecker,
+    ReferencesChecker,
+    TableQualityChecker,
 )
 from anypdf2md.services.citekey import BetterBibTexCitekeyGenerator
 from anypdf2md.services.html_renderer import JinjaHtmlRenderer
@@ -60,10 +69,18 @@ def _build_pipeline(config: AppConfig, backend_override: str | None = None) -> C
             AcademicNoisePostProcessor(),
             AcademicStructurePostProcessor(),
             FigureAndTablePostProcessor(),
+            PageAlignmentPostProcessor(),
         ),
         metadata_extractors=(
             LocalAcademicMetadataExtractor(),
             CrossRefDoiMetadataExtractor(config.metadata),
+        ),
+        quality_checkers=(
+            ReadingOrderChecker(),
+            TableQualityChecker(),
+            FigureCaptionChecker(),
+            ReferencesChecker(),
+            FrontmatterQualityChecker(),
         ),
         html_renderer=JinjaHtmlRenderer(config.paths),
         default_output_root=config.paths.resolve_output_root(),
@@ -160,6 +177,10 @@ def convert(
             f"  pdf={result.pdf_original_bytes / 1024:.1f} KB -> "
             f"{result.pdf_final_bytes / 1024:.1f} KB ({saved_pct:.1f}% saved)"
         )
+    err_n = sum(1 for i in result.issues if i.severity == IssueSeverity.ERROR)
+    warn_n = sum(1 for i in result.issues if i.severity == IssueSeverity.WARNING)
+    info_n = sum(1 for i in result.issues if i.severity == IssueSeverity.INFO)
+    console.print(f"  issues: {err_n} error(s), {warn_n} warning(s), {info_n} info")
     console.print(f"  note:   {result.note_path}")
     if result.html_path is not None:
         console.print(f"  html:   {result.html_path}")

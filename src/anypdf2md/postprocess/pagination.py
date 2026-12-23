@@ -1,0 +1,168 @@
+"""Aligns consolidated backend Markdown onto per-page slices using pypdf text anchors."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from pypdf import PdfReader
+
+from anypdf2md.domain.models import Document, Page
+
+_WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]{3,}")
+_MATH_RE = re.compile(r"\$\$[\s\S]+?\$\$|(?<!\$)\$[^$\n]+\$(?!\$)")
+_TABLE_HINT_RE = re.compile(r"<table\b|^\|[-:\s|]+\|$", re.IGNORECASE | re.MULTILINE)
+_FIGURE_HINT_RE = re.compile(r"!\[[^\]]*\]\(figures/[^)]+\)")
+
+
+class PageAlignmentPostProcessor:
+    """Populates per-page Markdown slices and page numbers for sections, tables, and figures.
+
+    When a backend (like MinerU or Marker) returns a single document-level Markdown stream,
+    this post-processor maps each PDF page's opening text anchors onto the Markdown so quality
+    checkers (Phase 4) and selective LLM vision review (Phase 5) can reference exact pages.
+    """
+
+    @property
+    def name(self) -> str:
+        return "page-alignment"
+
+    def process(self, document: Document) -> Document:
+        if not document.markdown.strip():
+            return document
+
+        pdf_page_texts = self._read_pdf_page_texts(document.source_pdf)
+        page_count = len(pdf_page_texts) if pdf_page_texts else max(document.page_count, 1)
+
+        needs_alignment = len(document.pages) != page_count or (
+            page_count > 1 and sum(1 for p in document.pages if p.markdown.strip()) <= 1
+        )
+        if needs_alignment:
+            slices = self._split_markdown_by_pages(document.markdown, pdf_page_texts, page_count)
+            document.pages = [
+                self._build_page(idx, slice_md) for idx, slice_md in enumerate(slices, start=1)
+            ]
+        else:
+            for page in document.pages:
+                self._refresh_page_flags(page)
+
+        self._assign_element_page_numbers(document)
+        return document
+
+    @staticmethod
+    def _read_pdf_page_texts(pdf_path: Path) -> list[str]:
+        if not pdf_path.is_file():
+            return []
+        try:
+            reader = PdfReader(str(pdf_path))
+            return [page.extract_text() or "" for page in reader.pages]
+        except Exception:
+            return []
+
+    @classmethod
+    def _split_markdown_by_pages(
+        cls,
+        markdown: str,
+        pdf_page_texts: list[str],
+        page_count: int,
+    ) -> list[str]:
+        if page_count <= 1:
+            return [markdown]
+
+        total_len = len(markdown)
+        # Map known start offsets for each page index (0-based)
+        anchors: dict[int, int] = {0: 0}
+        cursor = 0
+        lower_md = markdown.lower()
+
+        for page_idx in range(1, page_count):
+            raw_text = pdf_page_texts[page_idx] if page_idx < len(pdf_page_texts) else ""
+            pos = cls._find_page_anchor(lower_md, raw_text, start_pos=cursor)
+            if pos is not None and pos > cursor:
+                anchors[page_idx] = pos
+                cursor = pos
+
+        # Interpolate any missing page boundaries (e.g., scanned pages without text layer)
+        boundaries = [0] * (page_count + 1)
+        boundaries[page_count] = total_len
+        known_indices = sorted(anchors.keys())
+        for idx in known_indices:
+            boundaries[idx] = anchors[idx]
+
+        for pos_in_known, start_idx in enumerate(known_indices):
+            next_idx = (
+                known_indices[pos_in_known + 1]
+                if pos_in_known + 1 < len(known_indices)
+                else page_count
+            )
+            gap = next_idx - start_idx
+            if gap > 1:
+                span = boundaries[next_idx] - boundaries[start_idx]
+                for step in range(1, gap):
+                    boundaries[start_idx + step] = boundaries[start_idx] + (span * step) // gap
+
+        # Snap interior boundaries to nearest paragraph break when close
+        for idx in range(1, page_count):
+            b = boundaries[idx]
+            prev_break = markdown.rfind("\n\n", max(boundaries[idx - 1], b - 200), b + 1)
+            if prev_break > boundaries[idx - 1]:
+                boundaries[idx] = prev_break + 2
+
+        return [markdown[boundaries[i] : boundaries[i + 1]].strip() for i in range(page_count)]
+
+    @staticmethod
+    def _find_page_anchor(lower_md: str, page_text: str, *, start_pos: int) -> int | None:
+        words = _WORD_RE.findall(page_text.lower())
+        if len(words) < 4:
+            return None
+
+        # Try 4-word and 3-word windows from the opening of the PDF page (skipping headers)
+        for offset in (0, 2, 4, 8, 12, 18):
+            if offset + 4 > len(words):
+                break
+            window = words[offset : offset + 4]
+            pattern = r"\b" + r"\W{1,25}".join(re.escape(w) for w in window) + r"\b"
+            match = re.search(pattern, lower_md[start_pos:])
+            if match:
+                return start_pos + match.start()
+        return None
+
+    @classmethod
+    def _build_page(cls, page_number: int, markdown: str) -> Page:
+        page = Page(page_number=page_number, markdown=markdown)
+        cls._refresh_page_flags(page)
+        return page
+
+    @staticmethod
+    def _refresh_page_flags(page: Page) -> None:
+        md = page.markdown.strip()
+        page.char_count = len(md)
+        page.has_tables = bool(_TABLE_HINT_RE.search(md))
+        page.has_figures = bool(_FIGURE_HINT_RE.search(md))
+        page.has_equations = bool(_MATH_RE.search(md))
+        if page.char_count < 80:
+            page.confidence = min(page.confidence, 0.35)
+
+    @staticmethod
+    def _assign_element_page_numbers(document: Document) -> None:
+        if not document.pages:
+            return
+
+        def _locate(needle: str, fallback: int = 1) -> int:
+            probe = needle.strip()
+            if not probe:
+                return fallback
+            for page in document.pages:
+                if probe in page.markdown:
+                    return page.page_number
+            return fallback
+
+        for sec in document.sections:
+            sec.page_number = _locate(sec.title, fallback=sec.page_number)
+
+        for fig in document.figures:
+            fig.page_number = _locate(f"figures/{fig.filename}", fallback=fig.page_number)
+
+        for tbl in document.tables:
+            probe = (tbl.html or tbl.markdown).strip()[:120]
+            tbl.page_number = _locate(probe, fallback=tbl.page_number)

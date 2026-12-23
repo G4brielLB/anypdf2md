@@ -11,7 +11,7 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
 - [x] **Fase 1**: Fundação do repositório, governança (`AGENTS.md`, `CLAUDE.md`), arquitetura SOLID, `config.toml`, CLI `anypdf2md`, compressão segura de PDF (`pypdf`), template Obsidian e backend `docling`.
 - [x] **Fase 2**: Backends acadêmicos plugáveis (`mineru` padrão, `docling` fallback, `marker` opcional) e benchmark validado visualmente nos PDFs de amostra.
 - [x] **Fase 3**: Pós-processamento acadêmico (ruído/marcas d'água, hierarquia de seções, LaTeX, figuras ↔ legendas), extração de metadados locais + DOI fail-safe via CrossRef, e exportação opcional para HTML (`--html`).
-- [ ] **Fase 4**: Verificadores automáticos de qualidade e `conversion-report.md` detalhado.
+- [x] **Fase 4**: Verificadores automáticos de qualidade (`ReadingOrder`, `TableQuality`, `FigureCaption`, `References`, `Frontmatter`), mapeamento por página e `conversion-report.md` detalhado com páginas sinalizadas para `--review`.
 - [ ] **Fase 5**: Revisão seletiva com LLM local via LM Studio (`--review`).
 - [ ] **Fase 6**: Polimento, documentação de extensibilidade e empacotamento open source.
 
@@ -90,8 +90,9 @@ src/anypdf2md/
 ├── domain/        # Entidades puras (Document, Page, Table, Figure, Metadata) e Protocols (ISP/DIP)
 ├── config/        # Settings tipados via Pydantic + tomllib (zero valores hardcoded)
 ├── backends/      # Adaptadores plugáveis (BackendRegistry, MinerUBackend, DoclingBackend, MarkerBackend)
-├── postprocess/   # Pós-processadores SRP (ruído/marcas d'água, hierarquia/LaTeX, figuras/tabelas)
+├── postprocess/   # Pós-processadores SRP (ruído/marcas d'água, hierarquia/LaTeX, figuras/tabelas, paginação)
 ├── metadata/      # Extratores locais + enriquecimento DOI fail-safe via CrossRef
+├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
 ├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, JinjaHtmlRenderer, Writer, Pipeline)
 └── cli/           # CLI Typer + Rich
 ```

@@ -11,6 +11,7 @@ from anypdf2md.config.settings import AppConfig, PdfAction
 from anypdf2md.domain.models import (
     ConversionResult,
     Document,
+    IssueSeverity,
     QualityIssue,
     ReviewEdit,
 )
@@ -152,6 +153,10 @@ class FilesystemArticleWriter:
         final_bytes: int,
         reviewed_by_llm: bool,
     ) -> str:
+        error_count = sum(1 for i in issues if i.severity == IssueSeverity.ERROR)
+        warning_count = sum(1 for i in issues if i.severity == IssueSeverity.WARNING)
+        info_count = sum(1 for i in issues if i.severity == IssueSeverity.INFO)
+
         lines: list[str] = [
             f"# Conversion Report — `{citekey}`",
             "",
@@ -163,6 +168,8 @@ class FilesystemArticleWriter:
             f"- **Tables detected**: {len(document.tables)}",
             f"- **Sections detected**: {len(document.sections)}",
             f"- **Elapsed time**: {document.elapsed_seconds:.2f}s",
+            f"- **Quality issues**: {error_count} error(s), {warning_count} warning(s), "
+            f"{info_count} info",
             f"- **LLM reviewed**: {'yes' if reviewed_by_llm else 'no'}",
         ]
 
@@ -178,13 +185,65 @@ class FilesystemArticleWriter:
         if not issues and not document.warnings:
             lines.append("No quality issues reported.")
         else:
+            severity_rank = {
+                IssueSeverity.ERROR: 0,
+                IssueSeverity.WARNING: 1,
+                IssueSeverity.INFO: 2,
+            }
+            sorted_issues = sorted(
+                issues,
+                key=lambda i: (
+                    severity_rank.get(i.severity, 3),
+                    i.page_number if i.page_number is not None else 9999,
+                    i.code,
+                ),
+            )
             for warning in document.warnings:
-                lines.append(f"- **[warning]** {warning}")
-            for issue in issues:
-                page_ref = f" (page {issue.page_number})" if issue.page_number is not None else ""
-                lines.append(
-                    f"- **[{issue.severity.value}]** `{issue.code}`{page_ref}: {issue.message}"
+                lines.append(f"- **[warning]** `backend`: {warning}")
+            for issue in sorted_issues:
+                page_ref = (
+                    f"Page {issue.page_number}" if issue.page_number is not None else "Global"
                 )
+                checker_tag = f" ({issue.checker})" if issue.checker else ""
+                lines.append(
+                    f"- **[{issue.severity.value}]** {page_ref} — `{issue.code}`{checker_tag}: "
+                    f"{issue.message}"
+                )
+
+        # Highlight pages that qualify for selective local LLM vision review (Phase 5)
+        issues_by_page: dict[int, int] = {}
+        for issue in issues:
+            if issue.page_number is not None and issue.severity != IssueSeverity.INFO:
+                issues_by_page[issue.page_number] = issues_by_page.get(issue.page_number, 0) + 1
+
+        flagged_rows: list[str] = []
+        for page in document.pages:
+            reasons: list[str] = []
+            if page.has_tables:
+                reasons.append("tables")
+            if page.has_figures:
+                reasons.append("figures")
+            if page.confidence < 0.85:
+                reasons.append(f"low-confidence ({page.confidence:.2f})")
+            if page.page_number in issues_by_page:
+                reasons.append(f"{issues_by_page[page.page_number]} issue(s)")
+            if reasons:
+                flagged_rows.append(
+                    f"| {page.page_number} | {page.char_count} | {page.confidence:.2f} | "
+                    f"{', '.join(reasons)} |"
+                )
+
+        lines.extend(["", "## Pages Flagged for Selective Review (`--review`)"])
+        if not flagged_rows:
+            lines.append("No pages flagged (all pages are high-confidence prose).")
+        else:
+            lines.extend(
+                [
+                    "| Page | Chars | Confidence | Reasons |",
+                    "|---:|---:|---:|---|",
+                    *flagged_rows,
+                ]
+            )
 
         lines.extend(["", "## LLM Review Changes"])
         if not review_edits:

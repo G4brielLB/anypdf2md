@@ -17,6 +17,7 @@ from anypdf2md.domain.protocols import (
     PostProcessor,
     QualityChecker,
 )
+from anypdf2md.quality.frontmatter import validate_rendered_frontmatter
 
 
 class ConversionPipeline:
@@ -91,6 +92,7 @@ class ConversionPipeline:
             reviewed_by_llm=reviewed_by_llm,
             existing_note_content=existing_note_content,
         )
+        issues.extend(validate_rendered_frontmatter(note_markdown))
 
         html_content: str | None = None
         if export_html and self._html_renderer is not None:

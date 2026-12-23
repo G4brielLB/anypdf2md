@@ -94,6 +94,10 @@ class JinjaHtmlRenderer:
         if repo_template.is_file():
             return repo_template
 
+        bundled_template = Path(__file__).resolve().parents[1] / "_templates" / "article.html.j2"
+        if bundled_template.is_file():
+            return bundled_template
+
         cwd_template = Path.cwd() / "templates" / "article.html.j2"
         if cwd_template.is_file():
             return cwd_template

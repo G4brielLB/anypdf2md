@@ -87,10 +87,14 @@ class JinjaNoteRenderer:
                 raise FileNotFoundError(f"Configured note template not found: {path}")
             return path
 
-        # Locate default templates/reading_note.md.j2 relative to repository root
+        # Locate default templates/reading_note.md.j2 in repo, cwd, or bundled wheel package
         repo_template = Path(__file__).resolve().parents[3] / "templates" / "reading_note.md.j2"
         if repo_template.is_file():
             return repo_template
+
+        bundled_template = Path(__file__).resolve().parents[1] / "_templates" / "reading_note.md.j2"
+        if bundled_template.is_file():
+            return bundled_template
 
         cwd_template = Path.cwd() / "templates" / "reading_note.md.j2"
         if cwd_template.is_file():

@@ -46,6 +46,29 @@ def test_resolve_model_prefers_loaded_vlm_on_lm_studio_v0_api() -> None:
         assert client.resolve_model() == "qwen/qwen3.5-9b"
 
 
+def test_resolve_model_uses_preferred_models_then_lightest_vlm_for_jit() -> None:
+    v0_payload = [
+        {"id": "meta/muse-glimmer-1.5", "state": "not-loaded", "type": "vlm"},
+        {"id": "qwen/qwen3.6-35b-a3b", "state": "not-loaded", "type": "vlm"},
+        {"id": "google/gemma-4-12b-qat", "state": "not-loaded", "type": "vlm"},
+        {"id": "qwen/qwen3.5-9b", "state": "not-loaded", "type": "vlm"},
+    ]
+    # Explicit preference order wins when nothing is loaded in RAM
+    pref_client = LocalOpenAIClient(
+        LlmConfig(
+            base_url="http://localhost:1234/v1",
+            preferred_models=["google/gemma-4-12b-qat", "qwen/qwen3.5-9b"],
+        )
+    )
+    with patch.object(pref_client, "list_lmstudio_models", return_value=v0_payload):
+        assert pref_client.resolve_model() == "google/gemma-4-12b-qat"
+
+    # Without explicit preference, picks the lightest VLM (9b) over 12b, 35b, or unknown-size models
+    auto_client = LocalOpenAIClient(LlmConfig(base_url="http://localhost:1234/v1"))
+    with patch.object(auto_client, "list_lmstudio_models", return_value=v0_payload):
+        assert auto_client.resolve_model() == "qwen/qwen3.5-9b"
+
+
 def test_resolve_model_auto_detects_non_embedding_model_from_lm_studio() -> None:
     class _FakeResp(io.BytesIO):
         def __enter__(self) -> _FakeResp:

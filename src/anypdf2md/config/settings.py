@@ -110,6 +110,7 @@ class LlmConfig(BaseModel):
     enabled: bool = False
     base_url: str = "http://localhost:1234/v1"
     model: str = ""
+    preferred_models: list[str] = Field(default_factory=list)
     allow_remote_host: bool = False
     timeout_seconds: float = 180.0
     max_tokens: int = 1536

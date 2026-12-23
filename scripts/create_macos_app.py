@@ -186,6 +186,10 @@ def create_macos_app(project_dir: Path, destination: Path, port: int = 8765) -> 
     if has_icon and default_applet_icns.exists():
         shutil.copy2(icns_path, default_applet_icns)
 
+    # Remove AppleScript's default Assets.car so macOS renders our custom AppIcon.icns
+    if has_icon:
+        (resources_dir / "Assets.car").unlink(missing_ok=True)
+
     plist_path = app_dir / "Contents" / "Info.plist"
     with plist_path.open("rb") as fh:
         plist_data = plistlib.load(fh)
@@ -196,6 +200,7 @@ def create_macos_app(project_dir: Path, destination: Path, port: int = 8765) -> 
     plist_data["CFBundleVersion"] = "0.1.0"
     if has_icon:
         plist_data["CFBundleIconFile"] = "AppIcon"
+        plist_data.pop("CFBundleIconName", None)
     with plist_path.open("wb") as fh:
         plistlib.dump(plist_data, fh)
 

@@ -267,8 +267,10 @@
           </select>
         </div>
         <div class="field">
-          <label for="llmModel">Modelo LM Studio (vazio = auto)</label>
-          <input id="llmModel" type="text" placeholder="auto (detecta modelo carregado)" />
+          <label for="llmModel">Modelo LM Studio (visão)</label>
+          <select id="llmModel">
+            <option value="">Auto (carregado ou preferido)</option>
+          </select>
         </div>
       </div>
 
@@ -327,12 +329,31 @@
       $("fetchDoi").checked = Boolean(data.defaults.fetch_doi);
       $("pdfAction").value = data.defaults.pdf_action || "copy";
       $("compressPdf").checked = Boolean(data.defaults.compress_pdf);
-      $("llmModel").value = data.defaults.llm_model || "";
       syncModeOutput();
 
       if (!data.is_macos) $("pickFolderBtn").classList.add("hidden");
 
       const lm = data.lm_studio;
+      const modelSelect = $("llmModel");
+      modelSelect.innerHTML = "";
+      const autoOpt = document.createElement("option");
+      autoOpt.value = "";
+      autoOpt.textContent = lm.selected_model
+        ? `Auto (${lm.selected_model})`
+        : "Auto (detecta modelo carregado)";
+      modelSelect.appendChild(autoOpt);
+
+      for (const m of (lm.available_models || [])) {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        const badges = [];
+        if (m.state === "loaded") badges.push("carregado");
+        if (m.type === "vlm") badges.push("visão");
+        opt.textContent = badges.length ? `${m.id} (${badges.join(", ")})` : m.id;
+        if (data.defaults.llm_model && m.id === data.defaults.llm_model) opt.selected = true;
+        modelSelect.appendChild(opt);
+      }
+
       const pill = $("lmStatus");
       if (lm.reachable) {
         const label = lm.loaded_models.length

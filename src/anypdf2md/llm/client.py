@@ -14,6 +14,7 @@ from anypdf2md.config.settings import LlmConfig
 
 _THINK_BLOCK_RE = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```", re.IGNORECASE)
+_PARAM_SIZE_RE = re.compile(r"(?:^|[-_/@])(\d+(?:\.\d+)?)b(?=$|[-_/@])", re.IGNORECASE)
 
 
 class PrivacyViolationError(RuntimeError):
@@ -116,7 +117,13 @@ class LocalOpenAIClient:
                 if m.get("state") == "loaded" and m.get("type") != "embeddings"
             ]
             any_vlm = [m["id"] for m in v0_models if m.get("type") == "vlm"]
-            for bucket in (loaded_vlm, loaded_chat, any_vlm):
+            available_ids = {str(m["id"]) for m in v0_models}
+            preferred_hits = [
+                pref for pref in self._config.preferred_models if pref in available_ids
+            ]
+            # When nothing is loaded in RAM and no preference matched, pick the lightest VLM
+            lightest_vlm = sorted(any_vlm, key=self._estimate_param_billions)
+            for bucket in (loaded_vlm, loaded_chat, preferred_hits, lightest_vlm):
                 if bucket:
                     chosen = str(bucket[0])
                     self._resolved_model = chosen
@@ -131,9 +138,23 @@ class LocalOpenAIClient:
 
         # Prefer non-embedding models when multiple models are loaded
         non_embed = [m for m in models if "embed" not in m.lower()]
-        chosen = non_embed[0] if non_embed else models[0]
+        preferred_hits = [p for p in self._config.preferred_models if p in non_embed]
+        if preferred_hits:
+            chosen = preferred_hits[0]
+        elif non_embed:
+            chosen = sorted(non_embed, key=self._estimate_param_billions)[0]
+        else:
+            chosen = models[0]
         self._resolved_model = chosen
         return chosen
+
+    @staticmethod
+    def _estimate_param_billions(model_id: str) -> float:
+        """Extract parameter count in billions (e.g., '9b' -> 9.0) to prefer lighter JIT models."""
+        match = _PARAM_SIZE_RE.search(model_id)
+        if match:
+            return float(match.group(1))
+        return 999.0
 
     def chat_vision(
         self,

@@ -310,6 +310,7 @@ def _collect_status(state: _UiState) -> dict[str, Any]:
         "reachable": False,
         "base_url": cfg.llm.base_url,
         "loaded_models": [],
+        "available_models": [],
         "selected_model": "",
         "error": "",
     }
@@ -318,11 +319,21 @@ def _collect_status(state: _UiState) -> dict[str, Any]:
         client.ensure_privacy()
         v0_models = client.list_lmstudio_models()
         loaded = [str(m["id"]) for m in v0_models if m.get("state") == "loaded"]
+        available = [
+            {
+                "id": str(m["id"]),
+                "state": str(m.get("state") or "unknown"),
+                "type": str(m.get("type") or "llm"),
+            }
+            for m in v0_models
+            if m.get("type") != "embeddings"
+        ]
         selected = client.resolve_model()
         lm_status.update(
             {
                 "reachable": True,
                 "loaded_models": loaded,
+                "available_models": available,
                 "selected_model": selected,
             }
         )

@@ -78,6 +78,9 @@ base_url = "http://localhost:1234/v1"
 # Leave empty ("") or "auto" to auto-detect the currently loaded model in LM Studio.
 # Example explicit model: "qwen/qwen3.5-9b"
 model = ""
+# Ordered fallback preferences for JIT loading when no model is currently loaded in RAM
+# Example: preferred_models = ["qwen/qwen3.5-9b", "google/gemma-4-12b-qat"]
+preferred_models = []
 allow_remote_host = false
 timeout_seconds = 180.0
 max_tokens = 1536

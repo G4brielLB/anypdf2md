@@ -65,7 +65,10 @@ def test_renderer_generates_valid_dataview_frontmatter_and_preserves_user_notes(
     assert fm["pdf"] == "[[silva2024test.pdf]]"
     assert "## Por que ler" in first_note
     assert "## Anotações do Zotero" in first_note
+    assert "## Tarefas" in first_note
     assert "## Conteúdo do Artigo" in first_note
+    assert first_note.index("## Anotações do Zotero") < first_note.index("## Tarefas")
+    assert first_note.index("## Tarefas") < first_note.index("## Conteúdo do Artigo")
 
     edited_note = first_note.replace(
         "## Por que ler\n\n",

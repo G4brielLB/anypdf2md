@@ -37,6 +37,7 @@ class FilesystemArticleWriter:
         review_edits: list[ReviewEdit],
         *,
         reviewed_by_llm: bool = False,
+        html_content: str | None = None,
         output_root: Path | None = None,
     ) -> ConversionResult:
         base_dir = (
@@ -51,6 +52,11 @@ class FilesystemArticleWriter:
 
         note_path = article_dir / f"{citekey}.md"
         note_path.write_text(note_markdown, encoding="utf-8")
+
+        html_path: Path | None = None
+        if html_content is not None:
+            html_path = article_dir / f"{citekey}.html"
+            html_path.write_text(html_content, encoding="utf-8")
 
         for fig in document.figures:
             if fig.image_bytes:
@@ -101,6 +107,7 @@ class FilesystemArticleWriter:
             note_path=note_path,
             meta_path=meta_path,
             report_path=report_path,
+            html_path=html_path,
             pdf_path=pdf_path,
             figures_dir=figures_dir,
             issues=list(issues),

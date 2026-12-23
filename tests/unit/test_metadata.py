@@ -1,0 +1,136 @@
+"""Unit tests for local academic and fail-safe CrossRef DOI metadata extractors."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import URLError
+
+from anypdf2md.config.settings import MetadataConfig
+from anypdf2md.domain.models import Document, Metadata, Section
+from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
+
+
+def test_local_extractor_extracts_title_authors_abstract_keywords_and_doi() -> None:
+    markdown = (
+        "# Depth-Aware Concealed Crop Detection in Dense Scenes\n\n"
+        "Liqiong Wang1,2, Jinyu Yang3, Feng Zheng3\n\n"
+        "Department of Computer Science, Southern University\n\n"
+        "## Abstract\n\n"
+        "We introduce Concealed Crop Detection and a large-scale RGB-D dataset.\n\n"
+        "Keywords: concealed object detection; smart agriculture; RGB-D.\n\n"
+        "## 1. Introduction\n\n"
+        "Published in CVPR 2024. DOI: 10.1109/CVPR52733.2024.01628.\n"
+    )
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown=markdown,
+        sections=[
+            Section(
+                title="Depth-Aware Concealed Crop Detection in Dense Scenes", level=1, page_number=1
+            ),
+            Section(title="Abstract", level=2, page_number=1),
+        ],
+        metadata=Metadata(title="Microsoft Word - draft.docx"),
+    )
+
+    meta = LocalAcademicMetadataExtractor().extract(doc)
+    assert meta.title == "Depth-Aware Concealed Crop Detection in Dense Scenes"
+    assert meta.authors == ["Liqiong Wang", "Jinyu Yang", "Feng Zheng"]
+    assert "Concealed Crop Detection" in meta.abstract
+    assert meta.keywords == ["concealed object detection", "smart agriculture", "RGB-D"]
+    assert meta.doi == "10.1109/CVPR52733.2024.01628"
+    assert meta.year == 2024
+
+
+def test_crossref_extractor_enriches_metadata_sending_only_doi() -> None:
+    captured_urls: list[str] = []
+
+    class _FakeResponse(io.BytesIO):
+        status = 200
+
+        def __enter__(self) -> _FakeResponse:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            self.close()
+
+    payload = {
+        "message": {
+            "title": ["Optimization of Conditional Value-at-Risk"],
+            "author": [
+                {"family": "Rockafellar", "given": "R. Tyrrell"},
+                {"family": "Uryasev", "given": "Stanislav"},
+            ],
+            "container-title": ["Journal of Risk"],
+            "published-print": {"date-parts": [[2000, 3]]},
+            "URL": "https://doi.org/10.21314/jor.2000.038",
+            "abstract": "<jats:p>We study CVaR optimization.</jats:p>",
+        }
+    }
+
+    def _fake_urlopen(req: object, timeout: float = 5.0) -> _FakeResponse:
+        captured_urls.append(getattr(req, "full_url", ""))
+        return _FakeResponse(json.dumps(payload).encode("utf-8"))
+
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown="Secret PDF body that must never leave the machine.",
+        metadata=Metadata(doi="10.21314/jor.2000.038"),
+    )
+
+    with patch("anypdf2md.metadata.doi.urlopen", side_effect=_fake_urlopen):
+        meta = CrossRefDoiMetadataExtractor(MetadataConfig(fetch_doi=True)).extract(doc)
+
+    assert len(captured_urls) == 1
+    assert captured_urls[0] == "https://api.crossref.org/works/10.21314%2Fjor.2000.038"
+    assert "Secret PDF" not in captured_urls[0]
+    assert meta.title == "Optimization of Conditional Value-at-Risk"
+    assert meta.authors == ["Rockafellar, R. Tyrrell", "Uryasev, Stanislav"]
+    assert meta.journal == "Journal of Risk"
+    assert meta.year == 2000
+    assert meta.abstract == "We study CVaR optimization."
+
+
+def test_crossref_extractor_is_fail_safe_when_offline() -> None:
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown="Body",
+        metadata=Metadata(title="Local Title", doi="10.1000/offline"),
+    )
+    with patch("anypdf2md.metadata.doi.urlopen", side_effect=URLError("offline")):
+        meta = CrossRefDoiMetadataExtractor(MetadataConfig(fetch_doi=True)).extract(doc)
+
+    assert meta.title == "Local Title"
+    assert any("DOI lookup skipped" in w for w in doc.warnings)
+
+
+def test_local_extractor_strips_bold_prefix_from_inline_abstract() -> None:
+    doc = Document(
+        source_pdf=Path("agriculture-14-01571-v3.pdf"),
+        backend_name="mineru",
+        markdown=(
+            "# Pig Weight Estimation\n\n"
+            "**Abstract:** The meat industry relies on vision.\n\n"
+            "## 1. Intro\n"
+        ),
+    )
+    meta = LocalAcademicMetadataExtractor().extract(doc)
+    assert meta.abstract == "The meat industry relies on vision."
+
+
+def test_crossref_extractor_skips_when_disabled() -> None:
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown="Body",
+        metadata=Metadata(title="Local Title", doi="10.1000/test"),
+    )
+    with patch("anypdf2md.metadata.doi.urlopen") as mock_open:
+        CrossRefDoiMetadataExtractor(MetadataConfig(fetch_doi=False)).extract(doc)
+    mock_open.assert_not_called()

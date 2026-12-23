@@ -101,8 +101,15 @@ class NoteRenderer(Protocol):
 
 
 @runtime_checkable
+class HtmlRenderer(Protocol):
+    """Renders a standalone semantic HTML view of the converted article."""
+
+    def render(self, document: Document, citekey: str) -> str: ...
+
+
+@runtime_checkable
 class ArticleWriter(Protocol):
-    """Persists the article bundle (<citekey>.md, figures/, pdf, meta.json, report)."""
+    """Persists the article bundle (.md, optional .html, figures/, pdf, meta.json, report)."""
 
     def write(
         self,
@@ -113,5 +120,6 @@ class ArticleWriter(Protocol):
         review_edits: list[ReviewEdit],
         *,
         reviewed_by_llm: bool = False,
+        html_content: str | None = None,
         output_root: Path | None = None,
     ) -> ConversionResult: ...

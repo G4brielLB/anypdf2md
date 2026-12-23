@@ -16,6 +16,7 @@ from anypdf2md.domain.models import Document
 _PRESERVED_BLOCKS: tuple[str, ...] = (
     "reading-notes",
     "zotero",
+    "tasks",
 )
 
 

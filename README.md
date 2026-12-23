@@ -10,7 +10,7 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
 
 - [x] **Fase 1**: Fundação do repositório, governança (`AGENTS.md`, `CLAUDE.md`), arquitetura SOLID, `config.toml`, CLI `anypdf2md`, compressão segura de PDF (`pypdf`), template Obsidian e backend `docling`.
 - [x] **Fase 2**: Backends acadêmicos plugáveis (`mineru` padrão, `docling` fallback, `marker` opcional) e benchmark validado visualmente nos PDFs de amostra.
-- [ ] **Fase 3**: Pós-processamento acadêmico avançado, extração de metadados + DOI (opt-in/fail-safe) e refino de citekey/tabelas/equações.
+- [x] **Fase 3**: Pós-processamento acadêmico (ruído/marcas d'água, hierarquia de seções, LaTeX, figuras ↔ legendas), extração de metadados locais + DOI fail-safe via CrossRef, e exportação opcional para HTML (`--html`).
 - [ ] **Fase 4**: Verificadores automáticos de qualidade e `conversion-report.md` detalhado.
 - [ ] **Fase 5**: Revisão seletiva com LLM local via LM Studio (`--review`).
 - [ ] **Fase 6**: Polimento, documentação de extensibilidade e empacotamento open source.
@@ -53,11 +53,11 @@ articles_subdir = "Leituras/Artigos"
 ## Uso da CLI
 
 ```bash
-# Converter um PDF com o backend configurado
-uv run anypdf2md convert artigo.pdf
+# Converter um PDF com o backend padrão (MinerU) e exportar também HTML semântico
+uv run anypdf2md convert artigo.pdf --html
 
-# Escolher backend e pasta de saída explicitamente
-uv run anypdf2md convert artigo.pdf --backend docling --output ./output
+# Escolher backend, desativar lookup de DOI e definir pasta de saída
+uv run anypdf2md convert artigo.pdf --backend docling --no-fetch-doi --output ./output
 
 # Listar backends disponíveis
 uv run anypdf2md backends
@@ -74,7 +74,8 @@ uv run anypdf2md config show
 ```text
 Leituras/Artigos/<citekey>/
   <citekey>.md            # Nota Obsidian com frontmatter Dataview + seções preservadas
-  figures/                # Figuras extraídas
+  <citekey>.html          # Opcional (--html ou export_html = true): HTML5 semântico offline
+  figures/                # Figuras extraídas e ligadas às legendas
   <citekey>.pdf           # Cópia comprimida (ou symlink / omitido, configurável)
   meta.json               # Metadados estruturados e métricas da conversão
   conversion-report.md    # Resumo, economia de compressão, avisos e log de revisão
@@ -88,8 +89,10 @@ Leituras/Artigos/<citekey>/
 src/anypdf2md/
 ├── domain/        # Entidades puras (Document, Page, Table, Figure, Metadata) e Protocols (ISP/DIP)
 ├── config/        # Settings tipados via Pydantic + tomllib (zero valores hardcoded)
-├── backends/      # Adaptadores plugáveis (BackendRegistry, DoclingBackend, MinerUBackend, MarkerBackend)
-├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, Writer, Pipeline)
+├── backends/      # Adaptadores plugáveis (BackendRegistry, MinerUBackend, DoclingBackend, MarkerBackend)
+├── postprocess/   # Pós-processadores SRP (ruído/marcas d'água, hierarquia/LaTeX, figuras/tabelas)
+├── metadata/      # Extratores locais + enriquecimento DOI fail-safe via CrossRef
+├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, JinjaHtmlRenderer, Writer, Pipeline)
 └── cli/           # CLI Typer + Rich
 ```
 

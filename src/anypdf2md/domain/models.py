@@ -151,6 +151,7 @@ class ConversionResult:
     note_path: Path
     meta_path: Path
     report_path: Path
+    html_path: Path | None = None
     pdf_path: Path | None = None
     figures_dir: Path | None = None
     issues: list[QualityIssue] = field(default_factory=list)

@@ -25,6 +25,7 @@ class PathsConfig(BaseModel):
     vault_path: str = ""
     articles_subdir: str = "Leituras/Artigos"
     note_template: str = ""
+    html_template: str = ""
 
     def resolve_output_root(self, fallback_root: Path | None = None) -> Path:
         """Resolve the target articles directory without hardcoding machine paths."""
@@ -44,6 +45,7 @@ class ConversionConfig(BaseModel):
     fallback_backends: list[str] = Field(default_factory=lambda: ["docling"])
     pdf_action: PdfAction = PdfAction.COPY
     compress_pdf: bool = True
+    export_html: bool = False
     extract_figures: bool = True
     enable_ocr: bool = True
     enable_formula_enrichment: bool = False

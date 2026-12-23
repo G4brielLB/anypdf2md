@@ -9,6 +9,7 @@ from anypdf2md.domain.models import ConversionResult, QualityIssue, ReviewEdit
 from anypdf2md.domain.protocols import (
     ArticleWriter,
     CitekeyGenerator,
+    HtmlRenderer,
     LlmReviewer,
     MetadataExtractor,
     NoteRenderer,
@@ -32,6 +33,7 @@ class ConversionPipeline:
         metadata_extractors: Sequence[MetadataExtractor] = (),
         quality_checkers: Sequence[QualityChecker] = (),
         llm_reviewer: LlmReviewer | None = None,
+        html_renderer: HtmlRenderer | None = None,
         default_output_root: Path | None = None,
     ) -> None:
         self._backend = backend
@@ -42,6 +44,7 @@ class ConversionPipeline:
         self._metadata_extractors = list(metadata_extractors)
         self._quality_checkers = list(quality_checkers)
         self._llm_reviewer = llm_reviewer
+        self._html_renderer = html_renderer
         self._default_output_root = default_output_root
 
     def run(
@@ -50,6 +53,7 @@ class ConversionPipeline:
         *,
         output_root: Path | None = None,
         review: bool = False,
+        export_html: bool = False,
         citekey_override: str | None = None,
     ) -> ConversionResult:
         resolved_pdf = pdf_path.expanduser().resolve()
@@ -88,6 +92,10 @@ class ConversionPipeline:
             existing_note_content=existing_note_content,
         )
 
+        html_content: str | None = None
+        if export_html and self._html_renderer is not None:
+            html_content = self._html_renderer.render(document, citekey)
+
         return self._article_writer.write(
             document=document,
             citekey=citekey,
@@ -95,6 +103,7 @@ class ConversionPipeline:
             issues=issues,
             review_edits=review_edits,
             reviewed_by_llm=reviewed_by_llm,
+            html_content=html_content,
             output_root=resolved_output_root,
         )
 

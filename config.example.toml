@@ -10,6 +10,8 @@ vault_path = ""
 articles_subdir = "Leituras/Artigos"
 # Path to custom Jinja2 note template (empty uses built-in templates/reading_note.md.j2)
 note_template = ""
+# Path to custom Jinja2 HTML export template (empty uses built-in templates/article.html.j2)
+html_template = ""
 
 [conversion]
 # Active backend: "mineru" (default) | "docling" | "marker"
@@ -20,6 +22,8 @@ fallback_backends = ["docling"]
 pdf_action = "copy"
 # Compress the copied PDF losslessly (when possible) before saving it to the vault
 compress_pdf = true
+# Also export a semantic standalone <citekey>.html alongside <citekey>.md (or use --html)
+export_html = false
 # Extract embedded images/figures to <citekey>/figures/
 extract_figures = true
 # Run OCR automatically on scanned pages

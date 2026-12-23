@@ -15,6 +15,7 @@ from anypdf2md.domain.models import (
 from anypdf2md.domain.protocols import (
     ArticleWriter,
     CitekeyGenerator,
+    HtmlRenderer,
     LlmReviewer,
     MetadataExtractor,
     NoteRenderer,
@@ -30,6 +31,7 @@ __all__ = [
     "ConversionResult",
     "Document",
     "Figure",
+    "HtmlRenderer",
     "IssueSeverity",
     "LlmReviewer",
     "Metadata",

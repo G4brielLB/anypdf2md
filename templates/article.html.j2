@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="{{ language or 'en' }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ title }}</title>
+  <meta name="citation_title" content="{{ title }}" />
+  {% if citekey %}<meta name="citekey" content="{{ citekey }}" />{% endif %}
+  {% for author in authors %}<meta name="citation_author" content="{{ author }}" />
+  {% endfor %}{% if year %}<meta name="citation_publication_date" content="{{ year }}" />{% endif %}
+  {% if doi %}<meta name="citation_doi" content="{{ doi }}" />{% endif %}
+  {% if journal %}<meta name="citation_journal_title" content="{{ journal }}" />{% endif %}
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --fg: #1b1f23;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --surface: #f6f8fa;
+      --accent: #0969da;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --surface: #161b22;
+        --accent: #58a6ff;
+      }
+    }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Georgia, serif;
+      line-height: 1.65;
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+    }
+    article {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    header.paper-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1.25rem;
+      margin-bottom: 2rem;
+    }
+    header.paper-header h1 {
+      margin: 0 0 0.75rem;
+      line-height: 1.25;
+      font-size: 1.9rem;
+    }
+    .paper-meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin: 0.25rem 0;
+    }
+    .paper-meta a {
+      color: var(--accent);
+    }
+    section.paper-abstract {
+      background: var(--surface);
+      border-left: 4px solid var(--accent);
+      padding: 1rem 1.25rem;
+      margin: 1.5rem 0 2rem;
+      border-radius: 4px;
+    }
+    section.paper-abstract h2 {
+      margin-top: 0;
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    main h1, main h2, main h3, main h4 {
+      line-height: 1.3;
+      margin-top: 2rem;
+    }
+    main img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 1.25rem auto;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 1.5rem 0;
+      font-size: 0.9rem;
+      overflow-x: auto;
+      display: block;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+      font-weight: 600;
+    }
+    .math-display {
+      background: var(--surface);
+      border-radius: 4px;
+      padding: 0.75rem 1rem;
+      margin: 1rem 0;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+    }
+    .math-inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.92em;
+    }
+    code, pre {
+      background: var(--surface);
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    pre {
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+    }
+    blockquote {
+      border-left: 3px solid var(--border);
+      margin-left: 0;
+      padding-left: 1rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <article data-citekey="{{ citekey }}" data-backend="{{ backend }}">
+    <header class="paper-header">
+      <h1>{{ title }}</h1>
+      {% if authors %}
+      <p class="paper-meta"><strong>Authors:</strong> {{ authors | join('; ') }}</p>
+      {% endif %}
+      <p class="paper-meta">
+        {% if year %}<span><strong>Year:</strong> {{ year }}</span>{% endif %}
+        {% if journal %}<span> · <strong>Venue:</strong> {{ journal }}</span>{% endif %}
+        {% if doi %}<span> · <strong>DOI:</strong> <a href="https://doi.org/{{ doi }}">{{ doi }}</a></span>{% endif %}
+      </p>
+      {% if keywords %}
+      <p class="paper-meta"><strong>Keywords:</strong> {{ keywords | join(', ') }}</p>
+      {% endif %}
+    </header>
+    {% if abstract %}
+    <section class="paper-abstract">
+      <h2>Abstract</h2>
+      <p>{{ abstract }}</p>
+    </section>
+    {% endif %}
+    <main class="paper-body">
+{{ body_html }}
+    </main>
+  </article>
+</body>
+</html>

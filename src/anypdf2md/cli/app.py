@@ -12,7 +12,14 @@ from rich.table import Table as RichTable
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
 from anypdf2md.config.settings import AppConfig, PdfAction, load_config
+from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
+from anypdf2md.postprocess import (
+    AcademicNoisePostProcessor,
+    AcademicStructurePostProcessor,
+    FigureAndTablePostProcessor,
+)
 from anypdf2md.services.citekey import BetterBibTexCitekeyGenerator
+from anypdf2md.services.html_renderer import JinjaHtmlRenderer
 from anypdf2md.services.pdf_compressor import PypdfCompressor
 from anypdf2md.services.pipeline import ConversionPipeline
 from anypdf2md.services.renderer import JinjaNoteRenderer
@@ -49,6 +56,16 @@ def _build_pipeline(config: AppConfig, backend_override: str | None = None) -> C
             config=config,
             pdf_compressor=PypdfCompressor(),
         ),
+        post_processors=(
+            AcademicNoisePostProcessor(),
+            AcademicStructurePostProcessor(),
+            FigureAndTablePostProcessor(),
+        ),
+        metadata_extractors=(
+            LocalAcademicMetadataExtractor(),
+            CrossRefDoiMetadataExtractor(config.metadata),
+        ),
+        html_renderer=JinjaHtmlRenderer(config.paths),
         default_output_root=config.paths.resolve_output_root(),
     )
 
@@ -94,6 +111,17 @@ def convert(
         bool,
         typer.Option("--no-compress", help="Disable lossless PDF compression when copying."),
     ] = False,
+    html: Annotated[
+        bool | None,
+        typer.Option("--html/--no-html", help="Also export a semantic standalone <citekey>.html."),
+    ] = None,
+    fetch_doi: Annotated[
+        bool | None,
+        typer.Option(
+            "--fetch-doi/--no-fetch-doi",
+            help="Toggle optional fail-safe CrossRef DOI metadata enrichment.",
+        ),
+    ] = None,
 ) -> None:
     """Convert a single PDF paper into an Obsidian-ready folder."""
     try:
@@ -102,9 +130,18 @@ def convert(
             cfg.conversion.pdf_action = pdf_action
         if no_compress:
             cfg.conversion.compress_pdf = False
+        if html is not None:
+            cfg.conversion.export_html = html
+        if fetch_doi is not None:
+            cfg.metadata.fetch_doi = fetch_doi
 
         pipeline = _build_pipeline(cfg, backend_override=backend)
-        result = pipeline.run(pdf, output_root=output, citekey_override=citekey)
+        result = pipeline.run(
+            pdf,
+            output_root=output,
+            export_html=cfg.conversion.export_html,
+            citekey_override=citekey,
+        )
     except (FileNotFoundError, BackendNotAvailableError, KeyError) as exc:
         console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(code=1) from exc
@@ -124,6 +161,8 @@ def convert(
             f"{result.pdf_final_bytes / 1024:.1f} KB ({saved_pct:.1f}% saved)"
         )
     console.print(f"  note:   {result.note_path}")
+    if result.html_path is not None:
+        console.print(f"  html:   {result.html_path}")
     console.print(f"  report: {result.report_path}")
 
 

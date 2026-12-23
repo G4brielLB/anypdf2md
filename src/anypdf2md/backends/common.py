@@ -167,7 +167,11 @@ def extract_basic_metadata(
         raw_meta: Any = reader.metadata or {}
         pdf_title = str(raw_meta.get("/Title") or "").strip()
         raw_author = str(raw_meta.get("/Author") or "").strip()
-        authors = [a.strip() for a in re.split(r"[;,]", raw_author) if a.strip()]
+        authors = [
+            a.strip()
+            for a in re.split(r"[;,]|\s+and\s+", raw_author, flags=re.IGNORECASE)
+            if a.strip()
+        ]
         raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
         keywords = [k.strip() for k in re.split(r"[;,]", raw_keywords) if k.strip()]
         creation = str(raw_meta.get("/CreationDate") or "")

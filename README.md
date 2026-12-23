@@ -1,122 +1,233 @@
 # anypdf2md
 
-Conversor **100% local** de artigos científicos em PDF para Markdown de alta qualidade (e opcionalmente HTML5 semântico), pronto para o seu vault do Obsidian — compatível com **Dataview** e **Better BibTeX / Zotero**.
+Conversor **100% local** de artigos científicos em PDF para Markdown de alta qualidade (e opcionalmente HTML5 semântico), pronto tanto para organização de **fundamentação teórica** quanto para vaults do **Obsidian** (compatível com **Dataview** e **Better BibTeX / Zotero**).
 
-> **Privacidade como requisito**: nenhum conteúdo de PDF (texto, imagens ou páginas) sai da máquina. A revisão opcional com visão (`--review`) roda exclusivamente em servidor local (LM Studio, com guarda explícita contra hosts remotos), e o enriquecimento opcional por DOI envia **apenas** o identificador DOI de forma fail-safe.
-
----
-
-## Status do Projeto
-
-- [x] **Fase 1**: Fundação do repositório, governança (`AGENTS.md`, `CLAUDE.md`), arquitetura SOLID, `config.toml`, CLI `anypdf2md`, compressão segura de PDF (`pypdf`) e template Obsidian.
-- [x] **Fase 2**: Backends acadêmicos plugáveis (`mineru` padrão, `docling` fallback, `marker` opcional) e benchmark validado visualmente nos PDFs de amostra.
-- [x] **Fase 3**: Pós-processamento acadêmico (ruído/marcas d'água, hierarquia de seções, LaTeX, figuras ↔ legendas), extração de metadados locais + DOI fail-safe via CrossRef, e exportação opcional para HTML (`--html`).
-- [x] **Fase 4**: Verificadores automáticos de qualidade (`ReadingOrder`, `TableQuality`, `FigureCaption`, `References`, `Frontmatter`), alinhamento por página e `conversion-report.md` detalhado com páginas sinalizadas para `--review`.
-- [x] **Fase 5**: Revisão opcional seletiva com LLM local via LM Studio (`--review`, autodetecção do VLM carregado via `/api/v0/models`, edições cirúrgicas auditáveis e guarda de privacidade local-only).
-- [x] **Fase 6**: Polimento, testes E2E, documentação de arquitetura ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)), licença MIT ([LICENSE](LICENSE)) e empacotamento wheel com templates embarcados.
+> **Privacidade como requisito inegociável**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina.
+> - A conversão (layout, 2 colunas, tabelas, equações LaTeX, figuras e OCR) roda 100% offline.
+> - A revisão opcional com visão (`--review`) roda exclusivamente em servidor local (`localhost` / `127.0.0.1` via LM Studio), com guarda explícita no código que bloqueia hosts remotos por padrão.
+> - O enriquecimento bibliográfico opcional por DOI (CrossRef) envia **apenas** o identificador DOI e é 100% *fail-safe* (nunca interrompe a conversão se offline ou indisponível).
 
 ---
 
-## Instalação (com `uv`)
+## Principais Recursos
+
+- **Especialista em artigos acadêmicos**: preserva ordem de leitura em **1 e 2 colunas**, remove cabeçalhos, rodapés, números de página e marcas d'água (CVPR, IEEE Xplore, JSTOR, ResearchGate), normaliza hierarquia de seções (`##`, `###`, `####`) e converte equações em LaTeX (`$...$` e `$$...$$`).
+- **Tabelas e figuras fiéis**: tabelas simples em Markdown, tabelas complexas com células mescladas (`rowspan`/`colspan`) em HTML, e figuras extraídas em `figures/` vinculadas às legendas.
+- **Dois modos de saída**:
+  - **Fundamentação teórica (`article`, padrão)**: Markdown limpo com metadados bibliográficos e conteúdo integral — sem poluir o Obsidian com seções de diário de leitura.
+  - **Leitura no Obsidian (`--leitura` / `--reading`)**: nota completa com frontmatter Dataview, seções preservadas (`Por que ler`, `Resumo`, `O que eu achei`, `Relação com outras leituras`, `Anotações do Zotero`, `Tarefas`) enviada direto para `<vault>/<articles_subdir>/<citekey>/`.
+- **Reconversão não-destrutiva**: reconverter um artigo já anotado atualiza apenas o corpo do artigo e preserva intacto tudo que você escreveu nos blocos delimitados (`reading-notes`, `zotero`, `tasks`).
+- **Exportação HTML5 semântica opcional (`--html`)**: gera `<citekey>.html` 100% offline, responsivo (claro/escuro), preservando `rowspan`/`colspan` e equações LaTeX protegidas.
+- **Compressão segura de PDF**: otimiza o PDF com `pypdf` antes de copiar para o destino (só usa a versão comprimida se ficar realmente menor que o original).
+- **Auditoria automática de qualidade**: 5 verificadores independentes geram `conversion-report.md` com avisos por **número de página** e tabela das páginas candidatas ao `--review`.
+- **Revisão visual cirúrgica com LLM local (`--review`)**: envia imagem da página + Markdown **apenas** das páginas sinalizadas (tabelas, figuras, baixa confiança ou issues) para o LM Studio; aplica correções `find`/`replace` cirúrgicas com proteção anti-reescrita e registra cada alteração no relatório.
+- **CLI + Interface Gráfica Local + App clicável no macOS**: use pelo terminal (`anypdf2md`), pela Web UI local com drag-and-drop (`anypdf2md ui`) ou dando duplo clique no ícone `AnyPDF2MD.app`.
+
+---
+
+## Requisitos e Instalação
+
+Requer **Python 3.12** e [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-# Instalação do anypdf2md (core + Docling fallback + ferramentas de dev)
+# 1. Instalar o anypdf2md (core + Docling fallback + ferramentas de dev)
 uv sync --extra dev
 
-# Recomendado: instalar o backend padrão MinerU em ambiente isolado (sem conflito de dependências)
+# 2. Recomendado: instalar o backend padrão MinerU em ambiente isolado (evita conflitos de dependências)
 uv tool install --python 3.12 mineru
 mineru-kit models download --tier standard --source huggingface
 
-# Opcional: instalar o Marker em ambiente isolado
+# 3. Opcional: instalar o Marker em ambiente isolado
 uv tool install --python 3.12 marker-pdf
+
+# 4. Opcional: disponibilizar o comando `anypdf2md` globalmente em qualquer pasta do terminal
+uv tool install --python 3.12 --editable .
+```
+
+Verifique se os backends estão disponíveis:
+
+```bash
+uv run anypdf2md backends
 ```
 
 ---
 
-## Configuração
+## Configuração (`config.local.toml`)
 
-Copie `config.example.toml` para `config.local.toml` (ignorado pelo Git) e ajuste seus caminhos:
+Nada é fixo no código — caminhos, backends, citekey, frontmatter, templates e LLM vêm do arquivo TOML.
+
+Crie sua configuração pessoal (já ignorada pelo `.gitignore`):
 
 ```bash
 cp config.example.toml config.local.toml
 ```
 
-Exemplo para um vault no iCloud Drive do macOS:
+Você só precisa preencher o que quiser sobrescrever (os demais valores usam os padrões de [config.example.toml](config.example.toml)):
 
 ```toml
 [paths]
-vault_path = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault"
+# Pasta padrão para artigos de fundamentação teórica (vazio = ./output)
+default_output_dir = "~/Documentos/Pesquisa/Referencias"
+
+# Raiz do seu vault Obsidian (usado automaticamente quando --leitura está ativo)
+vault_path = "/Users/<seu-usuario>/Library/Mobile Documents/iCloud~md~obsidian/Documents/MeuVault"
 articles_subdir = "Leituras/Artigos"
 
 [conversion]
-backend = "mineru"
+backend = "mineru"              # "mineru" (padrão) | "docling" | "marker"
 fallback_backends = ["docling"]
-pdf_action = "copy"
+default_mode = "article"        # "article" (limpo) | "reading" (Obsidian Leituras)
+pdf_action = "copy"             # "copy" | "symlink" | "none"
 compress_pdf = true
-export_html = false
+export_html = false             # true para sempre gerar <citekey>.html
 
 [llm]
 base_url = "http://localhost:1234/v1"
-model = "" # vazio = autodetecta o VLM carregado em RAM no LM Studio (ex.: qwen/qwen3.5-9b)
-reasoning_effort = "none"
+model = ""                      # vazio = autodetecta o VLM carregado em RAM no LM Studio
+reasoning_effort = "none"       # evita thinking longo em modelos como Qwen3.5
 ```
+
+> **Dica macOS (iCloud Drive)**: no TOML entre aspas, use o caminho **sem** barras invertidas (`\`):
+> `"/Users/<voce>/Library/Mobile Documents/iCloud~md~obsidian/Documents/MeuVault"`.
+
+Ordem de busca automática da configuração: `--config <arquivo>` → `./config.local.toml` → `./config.toml` → padrões embutidos.
 
 ---
 
-## Uso da CLI
+## Como Usar
+
+### 1. Interface Gráfica Local (Drag-and-Drop) e Ícone no macOS
+
+Para subir a interface local (`http://127.0.0.1:8765`, 100% offline):
 
 ```bash
-# Converter como artigo limpo de fundamentação teórica (padrão: sem seções de leitura)
-uv run anypdf2md convert artigo.pdf --output ~/Documentos/Pesquisa/Referencias
-
-# Converter como Leitura completa direto para o Obsidian (MyVault/Leituras/Artigos/<citekey>/)
-uv run anypdf2md convert artigo.pdf --leitura
-
-# Exportar também HTML5 semântico offline (<citekey>.html)
-uv run anypdf2md convert artigo.pdf --html
-
-# Rodar revisão seletiva com LLM local (LM Studio) só nas páginas com tabelas/figuras/issues
-uv run anypdf2md convert artigo.pdf --leitura --review --html
-
-# Abrir a interface gráfica local (drag-and-drop de PDFs + seletor de pasta + todas as flags)
 uv run anypdf2md ui
-
-# Gerar ícone clicável nativo do macOS (AnyPDF2MD.app — sem abrir terminal)
-uv run python scripts/create_macos_app.py --dest .
-
-# Escolher backend, desativar lookup de DOI e definir pasta de saída
-uv run anypdf2md convert artigo.pdf --backend docling --no-fetch-doi --output ./output
-
-# Testar conexão local com LM Studio e ver qual modelo será autodetectado
-uv run anypdf2md llm check
-
-# Listar backends disponíveis
-uv run anypdf2md backends
-
-# Comparar backends lado a lado em múltiplos PDFs
-uv run anypdf2md compare tests/samples/artigo1.pdf --backends mineru,docling,marker
-
-# Inspecionar a configuração ativa
-uv run anypdf2md config show
 ```
 
-### Estrutura gerada por artigo
+**Sem abrir o terminal (ícone clicável no macOS):**
+
+```bash
+# Gera AnyPDF2MD.app na pasta atual (ou passe --dest /Applications)
+uv run python scripts/create_macos_app.py --dest .
+```
+
+Arraste `AnyPDF2MD.app` para o **Dock** ou para `/Applications`. Ao clicar, ele inicia o servidor local em background (ou reutiliza o servidor já ativo) e abre a interface no navegador com:
+- Drag-and-drop de **1 ou vários PDFs** de uma vez;
+- Switch **"Salvar como Leitura no Obsidian"** (alterna automaticamente entre o template limpo + pasta do projeto e o template completo + vault do Obsidian);
+- Botão **"Escolher pasta…"** abrindo o seletor nativo do Finder;
+- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF, compressão), status ao vivo do LM Studio, progresso em tempo real e botões rápidos (**Abrir no Finder**, **Ver HTML**, **Relatório**).
+
+---
+
+### 2. Linha de Comando (CLI)
+
+```bash
+# Modo padrão (fundamentação teórica limpa, sem seções de diário de leitura)
+uv run anypdf2md convert artigo.pdf --output ~/Documentos/Pesquisa/Referencias
+
+# Modo Leitura (nota completa Dataview + Zotero + Tarefas direto no vault Obsidian)
+uv run anypdf2md convert artigo.pdf --leitura
+
+# Gerar também HTML5 semântico offline (<citekey>.html)
+uv run anypdf2md convert artigo.pdf --html
+
+# Revisão seletiva com LLM local (LM Studio) + HTML + Leitura no Obsidian
+uv run anypdf2md convert artigo.pdf --leitura --review --html
+
+# Usar Docling (mais rápido em PDFs sem equações) e desativar consulta DOI
+uv run anypdf2md convert artigo.pdf --backend docling --no-fetch-doi
+
+# Comparar backends lado a lado em PDFs de amostra
+uv run anypdf2md compare tests/samples/artigo1.pdf --backends mineru,docling,marker
+
+# Diagnóstico rápido
+uv run anypdf2md backends       # Status de mineru, docling e marker
+uv run anypdf2md llm check      # Testa LM Studio e exibe modelo autodetectado
+uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JSON
+```
+
+#### Referência de flags de `anypdf2md convert`
+
+| Flag | Padrão | Descrição |
+|---|---|---|
+| `--leitura` / `--no-leitura` *(alias `--reading`)* | `default_mode` (`article`) | Ativa template completo de Leituras e salva em `vault_path/articles_subdir`. |
+| `--output`, `-o <dir>` | `default_output_dir` ou vault | Sobrescreve a pasta de saída. |
+| `--backend`, `-b <nome>` | `mineru` | Escolhe o backend (`mineru`, `docling`, `marker`). |
+| `--html` / `--no-html` | `false` | Exporta também `<citekey>.html` (HTML5 semântico offline). |
+| `--review` / `--no-review` | `false` | Ativa revisão visual cirúrgica via LM Studio apenas nas páginas sinalizadas. |
+| `--llm-model <id>` | `""` (auto) | Força um modelo específico no LM Studio em vez da autodetecção. |
+| `--fetch-doi` / `--no-fetch-doi` | `true` | Ativa/desativa enriquecimento fail-safe via CrossRef (envia só o DOI). |
+| `--pdf-action <copy\|symlink\|none>` | `copy` | Define como salvar o PDF original na pasta do artigo. |
+| `--no-compress` | compressão ativa | Desativa a compressão `pypdf` antes de copiar o PDF. |
+| `--citekey <chave>` | automático Better BibTeX | Sobrescreve o citekey gerado (`[auth][year][shorttitle]`). |
+| `--config`, `-c <toml>` | `config.local.toml` | Aponta para um arquivo TOML específico. |
+
+---
+
+### 3. Estrutura Gerada por Artigo
 
 ```text
-Leituras/Artigos/<citekey>/
-  <citekey>.md            # Nota Obsidian com frontmatter Dataview + blocos preservados
-  <citekey>.html          # Opcional (--html ou export_html = true): HTML5 semântico offline
-  figures/                # Figuras extraídas e ligadas às legendas
-  <citekey>.pdf           # Cópia comprimida (ou symlink / omitido, configurável)
-  meta.json               # Metadados estruturados e métricas da conversão
-  conversion-report.md    # Avisos por página, páginas sinalizadas e log auditável de --review
+<pasta-de-saida>/<citekey>/
+  <citekey>.md            # Nota Markdown (limpa ou Leitura Obsidian conforme o modo)
+  <citekey>.html          # Opcional (--html): visualização HTML5 semântica offline
+  figures/                # Figuras extraídas e vinculadas às legendas
+  <citekey>.pdf           # Cópia comprimida, symlink ou omitido (configurável)
+  meta.json               # Metadados bibliográficos e métricas estruturadas
+  conversion-report.md    # Avisos por página, páginas sinalizadas e diff do --review
 ```
 
 ---
 
-## Arquitetura e Extensibilidade
+## Revisão Opcional com LM Studio (`--review`)
 
-Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para o diagrama completo do pipeline, princípios SOLID e os pontos de extensão já preparados para as próximas fases (Zotero com cores de destaque, sync não-destrutivo de Leituras, pasta monitorada/lote e MCP/plugin Obsidian).
+1. Abra o **LM Studio**, carregue um modelo com visão (ex.: `qwen/qwen3.5-9b`) e inicie o **Local Server** (`http://localhost:1234/v1`).
+2. Confirme a conexão:
+   ```bash
+   uv run anypdf2md llm check
+   ```
+3. Rode com `--review` (ou marque a opção na interface gráfica).
+
+**Como o `--review` funciona:**
+- Consulta `/api/v0/models` do LM Studio para autodetectar o modelo VLM carregado em RAM (com fallback para `/v1/models`).
+- Envia imagem da página + Markdown **somente** nas páginas com tabelas, figuras, baixa confiança ou issues (poupando prosa limpa e referências).
+- Usa edições cirúrgicas `find`/`replace` com proteção anti-reescrita (nunca resume nem reescreve o texto dos autores), preenche metadados faltantes e sugere tags temáticas.
+- É *fail-safe* por página (um timeout isolado nunca descarta a conversão do artigo) e registra todas as alterações em `conversion-report.md`.
+
+---
+
+## Backends Plugáveis — Quando Usar Cada Um
+
+| Backend | Velocidade típica (10–13p) | Pontos fortes | Quando usar |
+|---|---|---|---|
+| **`mineru`** *(padrão)* | ~15–22s (digital) | Melhor equilíbrio geral: 2 colunas limpas, tabelas complexas em HTML (`rowspan`/`colspan`) corretas, LaTeX (`$$`/`$`) fiel, figuras compostas e OCR excelente em escaneados. | Uso diário em artigos acadêmicos (padrão recomendado). |
+| **`docling`** *(fallback)* | ~3–6s (digital) | Muito rápido, ótima leitura de 2 colunas e seções; nativamente instalado no core. *(Fórmulas LaTeX ficam desativadas por padrão por lentidão do `CodeFormula` no `transformers 5.x`.)* | PDFs rápidos sem equações pesadas ou quando o `mineru-kit` não estiver instalado. |
+| **`marker`** *(opcional)* | ~8–10s | Rápido em modo Indra ONNX; oferece modo VLM completo se `llama-server` (`brew install llama.cpp`) estiver instalado. | Alternativa plugável para comparação ou fluxos específicos. |
+
+---
+
+## Personalização de Templates
+
+Os 3 templates Jinja2 padrão ficam em `templates/` (e também vão embarcados no wheel para instalações globais):
+- [templates/article_note.md.j2](templates/article_note.md.j2) — modo fundamentação teórica (`article`)
+- [templates/reading_note.md.j2](templates/reading_note.md.j2) — modo Leitura Obsidian (`--leitura`)
+- [templates/article.html.j2](templates/article.html.j2) — exportação HTML5 (`--html`)
+
+Para customizar sem editar o repositório, copie um template e aponte `note_template`, `article_template` ou `html_template` no seu `config.local.toml`.
+
+---
+
+## Solução de Problemas Comuns
+
+- **`mineru-kit` não encontrado**: rode `uv tool install --python 3.12 mineru` e verifique se `~/.local/bin` está no seu `PATH`. Depois baixe os pesos locais uma única vez com `mineru-kit models download --tier standard --source huggingface`.
+- **`LM Studio check failed`**: verifique se o servidor local do LM Studio está ligado na porta `1234` (`http://localhost:1234/v1`).
+- **`--review` lento em modelos com raciocínio (ex.: Qwen3.5)**: mantenha `reasoning_effort = "none"` em `[llm]` no `config.toml` (padrão já configurado; reduz em >10x a latência por página).
+- **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente; aguarde ~4–6s por página em Apple Silicon.
+
+---
+
+## Arquitetura, Desenvolvimento e Roadmap
+
+Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para o diagrama do pipeline, mapeamento SOLID e guia de extensibilidade.
 
 ```text
 src/anypdf2md/
@@ -126,15 +237,13 @@ src/anypdf2md/
 ├── postprocess/   # Pós-processadores SRP (ruído/marcas d'água, hierarquia/LaTeX, figuras/tabelas, paginação)
 ├── metadata/      # Extratores locais + enriquecimento DOI fail-safe via CrossRef
 ├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
-├── llm/           # Cliente OpenAI-compatible local-only, renderizador de página PNG e revisor cirúrgico (--review)
-├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, JinjaHtmlRenderer, Writer, Pipeline, Factory)
+├── llm/           # Cliente local-only (LM Studio), renderizador PNG e revisor cirúrgico (--review)
+├── services/      # Serviços SRP (Citekey, PypdfCompressor, Renderers, Writer, Pipeline, Factory)
 ├── ui/            # Web UI local em 127.0.0.1 com drag-and-drop (stdlib puro, zero dependências extras)
 └── cli/           # CLI Typer + Rich
 ```
 
----
-
-## Desenvolvimento, Testes e Empacotamento
+### Verificações e build
 
 ```bash
 uv run ruff check .
@@ -144,4 +253,11 @@ uv run pytest --cov=anypdf2md --cov-report=term-missing
 uv build
 ```
 
-Consulte [AGENTS.md](AGENTS.md) e [CLAUDE.md](CLAUDE.md) para as diretrizes de contribuição do repositório. Licenciado sob [MIT](LICENSE).
+### Roadmap (próximas fases, já previstas na arquitetura)
+
+- **Integração com Zotero**: importar destaques (incluindo cores) e comentários via API local / Better BibTeX no bloco `<!-- anypdf2md:zotero:start/end -->`, ligando cada destaque ao trecho no Markdown pelo `citekey`.
+- **Sync avançado com Obsidian Leituras / Dataview**: atualização incremental de campos de status, datas e projetos sem tocar em anotações manuais.
+- **Automação**: pasta monitorada (`anypdf2md watch`) e conversão em lote por diretório (`anypdf2md batch`).
+- **Ecossistema**: servidor MCP e plugin dedicado para Obsidian.
+
+Consulte [AGENTS.md](AGENTS.md) e [CLAUDE.md](CLAUDE.md) para diretrizes de contribuição. Licenciado sob [MIT](LICENSE).

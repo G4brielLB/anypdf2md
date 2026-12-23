@@ -28,7 +28,9 @@ flowchart LR
   - `src/anypdf2md/metadata/`: local heuristics (`LocalAcademicMetadataExtractor`) separated from optional DOI lookup (`CrossRefDoiMetadataExtractor`).
   - `src/anypdf2md/quality/`: independent checkers (`ReadingOrderChecker`, `TableQualityChecker`, `FigureCaptionChecker`, `ReferencesChecker`, `FrontmatterQualityChecker`).
   - `src/anypdf2md/llm/`: privacy-guarded client (`LocalOpenAIClient`), page PNG renderer (`PdfPageImageRenderer`), and selective surgical auditor (`LocalVisionLlmReviewer`).
-  - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `ConversionPipeline`.
+  - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `ConversionPipeline`, and `build_pipeline` (`factory.py`).
+  - `src/anypdf2md/ui/`: local-only stdlib HTTP server (`server.py`) and drag-and-drop web UI (`index.html`) strictly bound to `127.0.0.1`, reusing `build_pipeline` directly.
+  - `scripts/create_macos_app.py`: builds a clickable macOS `AnyPDF2MD.app` launcher bundle with a generated `.icns` icon.
 - **Open/Closed (OCP)**:
   - Register new backends in `BackendRegistry` without modifying `ConversionPipeline`.
   - Append new `PostProcessor`, `MetadataExtractor`, or `QualityChecker` implementations directly into the pipeline tuples.
@@ -62,5 +64,5 @@ The codebase is intentionally prepared for the next planned milestones without c
 3. **Batch Processing & Folder Watcher**:
    - `ConversionPipeline.run()` is stateless and re-entrant, allowing a future `anypdf2md watch <dir>` or `anypdf2md batch <dir>` command to invoke it directly.
 4. **Open-Source Packaging, MCP Server & Obsidian Plugin**:
-   - Core templates are bundled into the Python wheel (`anypdf2md/_templates/`), while user overrides via `paths.note_template` and `paths.html_template` take precedence.
+   - Core templates (`reading_note.md.j2`, `article_note.md.j2`, `article.html.j2`) and the local UI assets are bundled into the Python wheel, while user overrides via `paths.note_template`, `paths.article_template`, and `paths.html_template` take precedence.
    - Because all domain objects are plain dataclasses and `ConversionPipeline.run()` returns a structured `ConversionResult`, wrapping it in an MCP server or CLI bridge for an Obsidian plugin requires no changes to the core.

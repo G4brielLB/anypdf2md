@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Create a clickable macOS `AnyPDF2MD.app` launcher with a custom icon (no terminal needed)."""
+"""Create a native clickable macOS `AnyPDF2MD.app` bundle (Mach-O applet + custom icon)."""
 
 from __future__ import annotations
 
 import argparse
+import plistlib
 import shutil
 import stat
+import subprocess
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -17,7 +20,6 @@ def _build_icns(dest_icns: Path) -> bool:
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Rounded macOS squircle-like background
     pad = 72
     draw.rounded_rectangle(
         (pad, pad, size - pad, size - pad),
@@ -27,7 +29,6 @@ def _build_icns(dest_icns: Path) -> bool:
         width=18,
     )
 
-    # Stylized document sheet
     doc_left, doc_top, doc_right, doc_bottom = 250, 190, 774, 834
     draw.rounded_rectangle(
         (doc_left, doc_top, doc_right, doc_bottom),
@@ -35,14 +36,12 @@ def _build_icns(dest_icns: Path) -> bool:
         fill=(248, 250, 252, 255),
     )
 
-    # Accent header bar inside sheet
     draw.rounded_rectangle(
         (doc_left + 44, doc_top + 48, doc_right - 44, doc_top + 172),
         radius=24,
         fill=(9, 105, 218, 255),
     )
 
-    # Markdown lines motif
     for idx, width in enumerate((420, 360, 400, 260)):
         y = doc_top + 235 + idx * 78
         draw.rounded_rectangle(
@@ -51,7 +50,6 @@ def _build_icns(dest_icns: Path) -> bool:
             fill=(148, 163, 184, 255),
         )
 
-    # Crisp "MD" badge at bottom-right
     badge = (520, 580, 840, 840)
     draw.rounded_rectangle(
         badge,
@@ -86,51 +84,15 @@ def _build_icns(dest_icns: Path) -> bool:
     return dest_icns.is_file() and dest_icns.stat().st_size > 0
 
 
-def create_macos_app(project_dir: Path, destination: Path, port: int = 8765) -> Path:
-    """Build a self-contained clickable `AnyPDF2MD.app` bundle."""
-    app_dir = destination / "AnyPDF2MD.app" if destination.name != "AnyPDF2MD.app" else destination
-    contents = app_dir / "Contents"
-    macos_dir = contents / "MacOS"
-    resources_dir = contents / "Resources"
-
-    if app_dir.exists():
-        shutil.rmtree(app_dir)
-    macos_dir.mkdir(parents=True)
-    resources_dir.mkdir(parents=True)
-
-    has_icon = _build_icns(resources_dir / "AppIcon.icns")
-    icon_xml = "  <key>CFBundleIconFile</key>\n  <string>AppIcon</string>\n" if has_icon else ""
-
-    info_plist = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key>
-  <string>AnyPDF2MD</string>
-  <key>CFBundleDisplayName</key>
-  <string>AnyPDF2MD</string>
-  <key>CFBundleIdentifier</key>
-  <string>local.anypdf2md.app</string>
-  <key>CFBundleVersion</key>
-  <string>0.1.0</string>
-  <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
-  <key>CFBundleExecutable</key>
-  <string>AnyPDF2MD</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-{icon_xml}  <key>LSUIElement</key>
-  <false/>
-</dict>
-</plist>
-"""
-    (contents / "Info.plist").write_text(info_plist, encoding="utf-8")
-
-    launcher_script = f"""#!/bin/zsh
+def _build_launch_script(project_dir: Path, port: int) -> str:
+    """Build the bundled zsh launcher invoked by the AppleScript Mach-O applet."""
+    resolved_dir = str(project_dir.resolve())
+    return f"""#!/bin/zsh
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-PROJECT_DIR="{project_dir.resolve()}"
+PROJECT_DIR="{resolved_dir}"
 PORT="{port}"
 URL="http://127.0.0.1:$PORT"
+LOG_FILE="/tmp/anypdf2md-ui.log"
 
 # Reuse running local server if already up
 if curl -fsS "$URL/api/status" >/dev/null 2>&1; then
@@ -138,10 +100,28 @@ if curl -fsS "$URL/api/status" >/dev/null 2>&1; then
   exit 0
 fi
 
-cd "$PROJECT_DIR" || exit 1
-nohup "$PROJECT_DIR/.venv/bin/anypdf2md" ui --port "$PORT" --no-browser >/tmp/anypdf2md-ui.log 2>&1 &
+if [ ! -d "$PROJECT_DIR" ]; then
+  echo "Pasta do projeto não encontrada (SSD externo conectado?): $PROJECT_DIR" >&2
+  exit 1
+fi
 
-for _ in {{1..30}}; do
+cd "$PROJECT_DIR" || {{
+  echo "Sem permissão para acessar $PROJECT_DIR." >&2
+  echo "Permita Volumes Removíveis em Privacidade e Segurança > Arquivos e Pastas." >&2
+  exit 1
+}}
+
+PYTHON_BIN="$PROJECT_DIR/.venv/bin/python"
+if [ ! -x "$PYTHON_BIN" ]; then
+  echo "Ambiente virtual não encontrado em $PYTHON_BIN. Rode 'uv sync'." >&2
+  exit 1
+fi
+
+# Redirect stdin/stdout/stderr (Apple TN2065) so AppleScript returns immediately
+PY_CMD="from anypdf2md.ui import run_ui_server; run_ui_server(port={port}, open_browser=False)"
+nohup "$PYTHON_BIN" -c "$PY_CMD" </dev/null >"$LOG_FILE" 2>&1 &
+
+for _ in {{1..40}}; do
   if curl -fsS "$URL/api/status" >/dev/null 2>&1; then
     open "$URL"
     exit 0
@@ -149,11 +129,84 @@ for _ in {{1..30}}; do
   sleep 0.25
 done
 
-open "$URL"
+echo "O servidor local não respondeu na porta $PORT. Últimas linhas de $LOG_FILE:" >&2
+tail -n 20 "$LOG_FILE" >&2
+exit 1
 """
-    exe_path = macos_dir / "AnyPDF2MD"
-    exe_path.write_text(launcher_script, encoding="utf-8")
-    exe_path.chmod(exe_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+_APPLESCRIPT_SRC = """on run
+    try
+        set appPath to POSIX path of (path to me)
+        do shell script "/bin/zsh " & quoted form of (appPath & "Contents/Resources/launch.sh")
+    on error errMsg
+        display alert "AnyPDF2MD não conseguiu iniciar o servidor local" message errMsg as critical
+    end try
+end run
+"""
+
+
+def create_macos_app(project_dir: Path, destination: Path, port: int = 8765) -> Path:
+    """Build a native signed macOS `AnyPDF2MD.app` using `osacompile` so TCC permissions work."""
+    osacompile = shutil.which("osacompile")
+    if not osacompile:
+        raise RuntimeError("osacompile not found (this script must be run on macOS).")
+
+    app_dir = destination / "AnyPDF2MD.app" if destination.name != "AnyPDF2MD.app" else destination
+    if app_dir.exists():
+        shutil.rmtree(app_dir)
+    app_dir.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".applescript", encoding="utf-8", delete=False
+    ) as f:
+        f.write(_APPLESCRIPT_SRC)
+        script_path = Path(f.name)
+
+    try:
+        proc = subprocess.run(
+            [osacompile, "-o", str(app_dir), str(script_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"osacompile failed: {proc.stderr or proc.stdout}")
+    finally:
+        script_path.unlink(missing_ok=True)
+
+    resources_dir = app_dir / "Contents" / "Resources"
+    launch_path = resources_dir / "launch.sh"
+    launch_path.write_text(_build_launch_script(project_dir, port), encoding="utf-8")
+    launch_path.chmod(launch_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    icns_path = resources_dir / "AppIcon.icns"
+    has_icon = _build_icns(icns_path)
+    default_applet_icns = resources_dir / "applet.icns"
+    if has_icon and default_applet_icns.exists():
+        shutil.copy2(icns_path, default_applet_icns)
+
+    plist_path = app_dir / "Contents" / "Info.plist"
+    with plist_path.open("rb") as fh:
+        plist_data = plistlib.load(fh)
+    plist_data["CFBundleName"] = "AnyPDF2MD"
+    plist_data["CFBundleDisplayName"] = "AnyPDF2MD"
+    plist_data["CFBundleIdentifier"] = "local.anypdf2md.app"
+    plist_data["CFBundleShortVersionString"] = "0.1.0"
+    plist_data["CFBundleVersion"] = "0.1.0"
+    if has_icon:
+        plist_data["CFBundleIconFile"] = "AppIcon"
+    with plist_path.open("wb") as fh:
+        plistlib.dump(plist_data, fh)
+
+    codesign = shutil.which("codesign")
+    if codesign:
+        subprocess.run(
+            [codesign, "--force", "--deep", "--sign", "-", str(app_dir)],
+            capture_output=True,
+            check=False,
+        )
+
     return app_dir
 
 

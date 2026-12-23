@@ -13,6 +13,12 @@ from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
 from anypdf2md.config.settings import AppConfig, PdfAction, load_config
 from anypdf2md.domain.models import IssueSeverity
+from anypdf2md.llm import (
+    LlmConnectionError,
+    LocalOpenAIClient,
+    LocalVisionLlmReviewer,
+    PrivacyViolationError,
+)
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
 from anypdf2md.postprocess import (
     AcademicNoisePostProcessor,
@@ -40,7 +46,9 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="Inspect active configuration.")
+llm_app = typer.Typer(help="Check and test the local LM Studio connection.")
 app.add_typer(config_app, name="config")
+app.add_typer(llm_app, name="llm")
 
 console = Console()
 
@@ -81,6 +89,10 @@ def _build_pipeline(config: AppConfig, backend_override: str | None = None) -> C
             FigureCaptionChecker(),
             ReferencesChecker(),
             FrontmatterQualityChecker(),
+        ),
+        llm_reviewer=LocalVisionLlmReviewer(
+            config.llm,
+            on_progress=lambda msg: console.print(f"  [dim]{msg}[/dim]"),
         ),
         html_renderer=JinjaHtmlRenderer(config.paths),
         default_output_root=config.paths.resolve_output_root(),
@@ -139,6 +151,17 @@ def convert(
             help="Toggle optional fail-safe CrossRef DOI metadata enrichment.",
         ),
     ] = None,
+    review: Annotated[
+        bool | None,
+        typer.Option(
+            "--review/--no-review",
+            help="Run optional local vision LLM review (LM Studio) on flagged pages.",
+        ),
+    ] = None,
+    llm_model: Annotated[
+        str | None,
+        typer.Option("--llm-model", help="Override LM Studio model id (empty = auto-detect)."),
+    ] = None,
 ) -> None:
     """Convert a single PDF paper into an Obsidian-ready folder."""
     try:
@@ -151,15 +174,26 @@ def convert(
             cfg.conversion.export_html = html
         if fetch_doi is not None:
             cfg.metadata.fetch_doi = fetch_doi
+        if review is not None:
+            cfg.llm.enabled = review
+        if llm_model is not None:
+            cfg.llm.model = llm_model
 
         pipeline = _build_pipeline(cfg, backend_override=backend)
         result = pipeline.run(
             pdf,
             output_root=output,
+            review=cfg.llm.enabled,
             export_html=cfg.conversion.export_html,
             citekey_override=citekey,
         )
-    except (FileNotFoundError, BackendNotAvailableError, KeyError) as exc:
+    except (
+        FileNotFoundError,
+        BackendNotAvailableError,
+        KeyError,
+        PrivacyViolationError,
+        LlmConnectionError,
+    ) as exc:
         console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
@@ -181,6 +215,8 @@ def convert(
     warn_n = sum(1 for i in result.issues if i.severity == IssueSeverity.WARNING)
     info_n = sum(1 for i in result.issues if i.severity == IssueSeverity.INFO)
     console.print(f"  issues: {err_n} error(s), {warn_n} warning(s), {info_n} info")
+    if result.reviewed_by_llm:
+        console.print(f"  review: {len(result.review_edits)} surgical edit(s) applied")
     console.print(f"  note:   {result.note_path}")
     if result.html_path is not None:
         console.print(f"  html:   {result.html_path}")
@@ -284,3 +320,29 @@ def config_show(
     """Print the resolved configuration as JSON."""
     cfg = load_config(config_file)
     console.print_json(cfg.model_dump_json(indent=2))
+
+
+@llm_app.command("check")
+def llm_check(
+    config_file: Annotated[
+        Path | None,
+        typer.Option("--config", "-c", help="Path to TOML configuration file."),
+    ] = None,
+) -> None:
+    """Verify local LM Studio connectivity, privacy guard, and auto-detected model."""
+    cfg = load_config(config_file)
+    client = LocalOpenAIClient(cfg.llm)
+    try:
+        client.ensure_privacy()
+        v0_models = client.list_lmstudio_models()
+        models = client.list_models()
+        active = client.resolve_model()
+    except (PrivacyViolationError, LlmConnectionError) as exc:
+        console.print(f"[red]LM Studio check failed:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    loaded = [m["id"] for m in v0_models if m.get("state") == "loaded"]
+    console.print(f"[green]LM Studio reachable[/green] at {cfg.llm.base_url}")
+    console.print(f"  loaded in RAM:  {', '.join(loaded) if loaded else '(none — JIT load)'}")
+    console.print(f"  available:      {len(models)} model(s)")
+    console.print(f"  selected model: [bold]{active}[/bold]")

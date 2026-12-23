@@ -12,7 +12,7 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
 - [x] **Fase 2**: Backends acadêmicos plugáveis (`mineru` padrão, `docling` fallback, `marker` opcional) e benchmark validado visualmente nos PDFs de amostra.
 - [x] **Fase 3**: Pós-processamento acadêmico (ruído/marcas d'água, hierarquia de seções, LaTeX, figuras ↔ legendas), extração de metadados locais + DOI fail-safe via CrossRef, e exportação opcional para HTML (`--html`).
 - [x] **Fase 4**: Verificadores automáticos de qualidade (`ReadingOrder`, `TableQuality`, `FigureCaption`, `References`, `Frontmatter`), mapeamento por página e `conversion-report.md` detalhado com páginas sinalizadas para `--review`.
-- [ ] **Fase 5**: Revisão seletiva com LLM local via LM Studio (`--review`).
+- [x] **Fase 5**: Revisão opcional seletiva com LLM local via LM Studio (`--review`, autodetecção de modelo, envio de imagem + Markdown só em páginas sinalizadas, edições cirúrgicas auditáveis e guarda de privacidade local-only).
 - [ ] **Fase 6**: Polimento, documentação de extensibilidade e empacotamento open source.
 
 ---
@@ -53,8 +53,11 @@ articles_subdir = "Leituras/Artigos"
 ## Uso da CLI
 
 ```bash
-# Converter um PDF com o backend padrão (MinerU) e exportar também HTML semântico
-uv run anypdf2md convert artigo.pdf --html
+# Converter com revisão seletiva de páginas sinalizadas via LM Studio local
+uv run anypdf2md convert artigo.pdf --review
+
+# Testar conexão local com LM Studio e ver o modelo autodetectado
+uv run anypdf2md llm check
 
 # Escolher backend, desativar lookup de DOI e definir pasta de saída
 uv run anypdf2md convert artigo.pdf --backend docling --no-fetch-doi --output ./output
@@ -93,6 +96,7 @@ src/anypdf2md/
 ├── postprocess/   # Pós-processadores SRP (ruído/marcas d'água, hierarquia/LaTeX, figuras/tabelas, paginação)
 ├── metadata/      # Extratores locais + enriquecimento DOI fail-safe via CrossRef
 ├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
+├── llm/           # Cliente OpenAI-compatible local-only, renderizador de página PNG e revisor cirúrgico (--review)
 ├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, JinjaHtmlRenderer, Writer, Pipeline)
 └── cli/           # CLI Typer + Rich
 ```

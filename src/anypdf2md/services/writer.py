@@ -250,8 +250,15 @@ class FilesystemArticleWriter:
             lines.append("No LLM review edits applied.")
         else:
             for edit in review_edits:
-                page_ref = f"page {edit.page_number}" if edit.page_number is not None else "global"
-                lines.append(f"- **{page_ref} — {edit.field_or_section}**: {edit.reason}")
+                page_ref = f"Page {edit.page_number}" if edit.page_number is not None else "Global"
+                before_snip = edit.before.replace("\n", " ").strip()[:100]
+                after_snip = edit.after.replace("\n", " ").strip()[:100]
+                diff_part = (
+                    f" (`{before_snip}` -> `{after_snip}`)" if before_snip or after_snip else ""
+                )
+                lines.append(
+                    f"- **{page_ref} — `{edit.field_or_section}`**: {edit.reason}{diff_part}"
+                )
 
         lines.append("")
         return "\n".join(lines)

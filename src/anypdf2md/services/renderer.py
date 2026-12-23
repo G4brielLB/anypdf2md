@@ -110,6 +110,12 @@ class JinjaNoteRenderer:
         pdf_link = f"[[{citekey}.pdf]]" if self._pdf_action != PdfAction.NONE else ""
 
         tags = list(self._note_config.default_tags)
+        suggested = meta.extra.get("suggested_tags")
+        if isinstance(suggested, list):
+            for tag in suggested:
+                t = str(tag).strip()
+                if t and t not in tags:
+                    tags.append(t)
         frontmatter: dict[str, Any] = {
             "type": self._note_config.default_type,
             "citekey": citekey,

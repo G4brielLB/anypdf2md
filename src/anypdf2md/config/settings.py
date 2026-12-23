@@ -89,9 +89,12 @@ class LlmConfig(BaseModel):
     base_url: str = "http://localhost:1234/v1"
     model: str = ""
     allow_remote_host: bool = False
-    timeout_seconds: float = 120.0
-    max_tokens: int = 4096
+    timeout_seconds: float = 180.0
+    max_tokens: int = 1536
     temperature: float = 0.0
+    reasoning_effort: str = "none"
+    max_review_pages: int = 12
+    image_max_dim: int = 1024
 
     @field_validator("base_url")
     @classmethod

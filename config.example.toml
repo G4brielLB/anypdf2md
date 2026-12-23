@@ -65,7 +65,7 @@ default_tags = ["leitura/artigo"]
 extra_frontmatter = {}
 
 [llm]
-# Optional local LLM review (--review), implemented in Phase 5.
+# Optional local LLM review (--review) via LM Studio OpenAI-compatible vision API.
 # Privacy guard: only local hosts (localhost / 127.0.0.1) are allowed by default.
 enabled = false
 base_url = "http://localhost:1234/v1"
@@ -73,6 +73,12 @@ base_url = "http://localhost:1234/v1"
 # Example explicit model: "qwen/qwen3.5-9b"
 model = ""
 allow_remote_host = false
-timeout_seconds = 120.0
-max_tokens = 4096
+timeout_seconds = 180.0
+max_tokens = 1536
 temperature = 0.0
+# Reasoning effort for thinking models (e.g., Qwen3.5 on LM Studio): "none" | "low" | ""
+reasoning_effort = "none"
+# Cap how many flagged pages (tables/figures/low-confidence) are sent per PDF
+max_review_pages = 12
+# Max width/height in pixels for rendered PDF page images sent to the local vision model
+image_max_dim = 1024

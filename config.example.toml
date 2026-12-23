@@ -2,14 +2,18 @@
 # Copy this file to `config.local.toml` (gitignored) or `config.toml` and adjust paths.
 
 [paths]
-# Root path of your Obsidian vault (leave empty to output into ./output)
+# Default output folder for regular reference conversions (empty uses ./output)
+default_output_dir = ""
+# Root path of your Obsidian vault (used when --leitura / --reading mode is enabled)
 # Example on macOS with iCloud Drive:
-# vault_path = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault"
+# vault_path = "/Users/<you>/Library/Mobile Documents/iCloud~md~obsidian/Documents/MyVault"
 vault_path = ""
-# Subfolder inside vault_path (or output dir) where each <citekey>/ folder is created
+# Subfolder inside vault_path where reading notes (<citekey>/) are created in --leitura mode
 articles_subdir = "Leituras/Artigos"
-# Path to custom Jinja2 note template (empty uses built-in templates/reading_note.md.j2)
+# Path to custom Jinja2 Obsidian reading template (empty uses built-in templates/reading_note.md.j2)
 note_template = ""
+# Path to custom Jinja2 clean article template (empty uses built-in templates/article_note.md.j2)
+article_template = ""
 # Path to custom Jinja2 HTML export template (empty uses built-in templates/article.html.j2)
 html_template = ""
 
@@ -18,6 +22,8 @@ html_template = ""
 backend = "mineru"
 # Ordered fallback backends if the primary backend is unavailable or fails
 fallback_backends = ["docling"]
+# Default note mode: "article" (clean reference without reading sections) | "reading" (Obsidian Leituras)
+default_mode = "article"
 # How to handle the source PDF inside <citekey>/: "copy" | "symlink" | "none"
 pdf_action = "copy"
 # Compress the copied PDF losslessly (when possible) before saving it to the vault

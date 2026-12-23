@@ -1,0 +1,11 @@
+---
+{{ frontmatter_yaml }}---
+
+# {{ title }}
+{% if abstract %}
+
+> [!abstract] Abstract
+> {{ abstract | replace('\n', '\n> ') }}
+{% endif %}
+
+{{ body_markdown }}

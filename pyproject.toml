@@ -51,6 +51,7 @@ packages = ["src/anypdf2md"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "templates/reading_note.md.j2" = "anypdf2md/_templates/reading_note.md.j2"
+"templates/article_note.md.j2" = "anypdf2md/_templates/article_note.md.j2"
 "templates/article.html.j2" = "anypdf2md/_templates/article.html.j2"
 
 [tool.ruff]

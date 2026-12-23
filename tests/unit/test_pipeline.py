@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from anypdf2md.config.settings import AppConfig, NoteConfig, PathsConfig, PdfAction
+from anypdf2md.config.settings import AppConfig, NoteConfig, NoteMode, PathsConfig, PdfAction
 from anypdf2md.domain.models import Document, Metadata, Page, Section
 from anypdf2md.services.citekey import BetterBibTexCitekeyGenerator
 from anypdf2md.services.pdf_compressor import PypdfCompressor
@@ -87,6 +87,37 @@ def test_renderer_generates_valid_dataview_frontmatter_and_preserves_user_notes(
     )
     assert "Importante para o capítulo 2." in regenerated
     assert "Updated body text." in regenerated
+
+
+def test_article_mode_omits_obsidian_reading_diary_sections() -> None:
+    renderer = JinjaNoteRenderer(
+        NoteConfig(),
+        PathsConfig(),
+        PdfAction.COPY,
+        mode=NoteMode.ARTICLE,
+    )
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown="## 1. Introduction\n\nClean reference body.",
+        metadata=Metadata(
+            title="Theoretical Reference Paper",
+            authors=["Doe, Jane"],
+            year=2025,
+            abstract="Reference abstract.",
+        ),
+    )
+
+    rendered = renderer.render(doc, "doe2025theoretical")
+    assert "## Por que ler" not in rendered
+    assert "## O que eu achei" not in rendered
+    assert "## Anotações do Zotero" not in rendered
+    assert "## Tarefas" not in rendered
+    assert "# Theoretical Reference Paper" in rendered
+    assert "Clean reference body." in rendered
+    fm = yaml.safe_load(rendered.split("---", maxsplit=2)[1])
+    assert "status" not in fm
+    assert "leitura/artigo" not in fm["tags"]
 
 
 def test_end_to_end_pipeline_writes_expected_article_bundle(

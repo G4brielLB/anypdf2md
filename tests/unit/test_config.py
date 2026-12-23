@@ -47,7 +47,9 @@ model = "qwen/qwen3.5-9b"
     assert cfg.conversion.backend == "docling"
     assert cfg.conversion.pdf_action == PdfAction.SYMLINK
     assert cfg.conversion.compress_pdf is False
-    assert cfg.paths.resolve_output_root() == Path("/tmp/my-vault/Leituras/Artigos")
+    assert cfg.paths.resolve_output_root(reading_mode=True) == Path(
+        "/tmp/my-vault/Leituras/Artigos"
+    )
     assert cfg.llm.base_url == "http://127.0.0.1:1234/v1"
     assert cfg.llm.is_local_endpoint() is True
 

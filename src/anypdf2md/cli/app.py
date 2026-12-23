@@ -11,34 +11,16 @@ from rich.table import Table as RichTable
 
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
-from anypdf2md.config.settings import AppConfig, PdfAction, load_config
+from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction, load_config
 from anypdf2md.domain.models import IssueSeverity
 from anypdf2md.llm import (
     LlmConnectionError,
     LocalOpenAIClient,
-    LocalVisionLlmReviewer,
     PrivacyViolationError,
 )
-from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
-from anypdf2md.postprocess import (
-    AcademicNoisePostProcessor,
-    AcademicStructurePostProcessor,
-    FigureAndTablePostProcessor,
-    PageAlignmentPostProcessor,
-)
-from anypdf2md.quality import (
-    FigureCaptionChecker,
-    FrontmatterQualityChecker,
-    ReadingOrderChecker,
-    ReferencesChecker,
-    TableQualityChecker,
-)
-from anypdf2md.services.citekey import BetterBibTexCitekeyGenerator
-from anypdf2md.services.html_renderer import JinjaHtmlRenderer
-from anypdf2md.services.pdf_compressor import PypdfCompressor
+from anypdf2md.services.factory import build_pipeline
 from anypdf2md.services.pipeline import ConversionPipeline
-from anypdf2md.services.renderer import JinjaNoteRenderer
-from anypdf2md.services.writer import FilesystemArticleWriter
+from anypdf2md.ui import run_ui_server
 
 app = typer.Typer(
     name="anypdf2md",
@@ -53,49 +35,17 @@ app.add_typer(llm_app, name="llm")
 console = Console()
 
 
-def _build_pipeline(config: AppConfig, backend_override: str | None = None) -> ConversionPipeline:
-    registry = create_default_registry()
-    preferred = backend_override or config.conversion.backend
-    backend = registry.resolve(
-        preferred_name=preferred,
-        config=config.conversion,
-        fallback_names=config.conversion.fallback_backends,
-    )
-    return ConversionPipeline(
-        backend=backend,
-        citekey_generator=BetterBibTexCitekeyGenerator(config.citekey),
-        note_renderer=JinjaNoteRenderer(
-            note_config=config.note,
-            paths_config=config.paths,
-            pdf_action=config.conversion.pdf_action,
-        ),
-        article_writer=FilesystemArticleWriter(
-            config=config,
-            pdf_compressor=PypdfCompressor(),
-        ),
-        post_processors=(
-            AcademicNoisePostProcessor(),
-            AcademicStructurePostProcessor(),
-            FigureAndTablePostProcessor(),
-            PageAlignmentPostProcessor(),
-        ),
-        metadata_extractors=(
-            LocalAcademicMetadataExtractor(),
-            CrossRefDoiMetadataExtractor(config.metadata),
-        ),
-        quality_checkers=(
-            ReadingOrderChecker(),
-            TableQualityChecker(),
-            FigureCaptionChecker(),
-            ReferencesChecker(),
-            FrontmatterQualityChecker(),
-        ),
-        llm_reviewer=LocalVisionLlmReviewer(
-            config.llm,
-            on_progress=lambda msg: console.print(f"  [dim]{msg}[/dim]"),
-        ),
-        html_renderer=JinjaHtmlRenderer(config.paths),
-        default_output_root=config.paths.resolve_output_root(),
+def _build_pipeline(
+    config: AppConfig,
+    backend_override: str | None = None,
+    *,
+    mode: NoteMode | None = None,
+) -> ConversionPipeline:
+    return build_pipeline(
+        config,
+        backend_override=backend_override,
+        mode=mode,
+        on_progress=lambda msg: console.print(f"  [dim]{msg}[/dim]"),
     )
 
 
@@ -162,8 +112,19 @@ def convert(
         str | None,
         typer.Option("--llm-model", help="Override LM Studio model id (empty = auto-detect)."),
     ] = None,
+    leitura: Annotated[
+        bool | None,
+        typer.Option(
+            "--leitura/--no-leitura",
+            "--reading/--no-reading",
+            help=(
+                "Use full Obsidian Leituras note template and target vault_path/articles_subdir. "
+                "When disabled, outputs a clean reference article without reading-diary sections."
+            ),
+        ),
+    ] = None,
 ) -> None:
-    """Convert a single PDF paper into an Obsidian-ready folder."""
+    """Convert a single PDF paper into Markdown (reference article or Obsidian reading note)."""
     try:
         cfg = load_config(config_file)
         if pdf_action is not None:
@@ -179,7 +140,14 @@ def convert(
         if llm_model is not None:
             cfg.llm.model = llm_model
 
-        pipeline = _build_pipeline(cfg, backend_override=backend)
+        if leitura is True:
+            mode = NoteMode.READING
+        elif leitura is False:
+            mode = NoteMode.ARTICLE
+        else:
+            mode = cfg.conversion.default_mode
+
+        pipeline = _build_pipeline(cfg, backend_override=backend, mode=mode)
         result = pipeline.run(
             pdf,
             output_root=output,
@@ -308,6 +276,32 @@ def compare(
                 table.add_row(resolved.name, name, "ERR", "-", "-", "-", "-", "-", str(exc)[:40])
 
     console.print(table)
+
+
+@app.command()
+def ui(
+    port: Annotated[
+        int,
+        typer.Option("--port", "-p", help="Local port for the Web UI server."),
+    ] = 8765,
+    no_browser: Annotated[
+        bool,
+        typer.Option("--no-browser", help="Do not automatically open the browser tab."),
+    ] = False,
+    config_file: Annotated[
+        Path | None,
+        typer.Option("--config", "-c", help="Path to TOML configuration file."),
+    ] = None,
+) -> None:
+    """Launch the 100% local drag-and-drop Web UI at http://127.0.0.1:<port>."""
+    console.print(f"[green]Starting anypdf2md local UI[/green] at http://127.0.0.1:{port}")
+    console.print("[dim]Press Ctrl+C to stop.[/dim]")
+    run_ui_server(
+        host="127.0.0.1",
+        port=port,
+        config_path=config_file,
+        open_browser=not no_browser,
+    )
 
 
 @config_app.command("show")

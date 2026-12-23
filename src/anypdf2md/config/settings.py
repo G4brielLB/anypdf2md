@@ -19,23 +19,44 @@ class PdfAction(StrEnum):
     NONE = "none"
 
 
-class PathsConfig(BaseModel):
-    """Filesystem locations for the Obsidian vault, articles folder, and templates."""
+class NoteMode(StrEnum):
+    """Output note mode: clean reference article vs full Obsidian reading note."""
 
+    ARTICLE = "article"
+    READING = "reading"
+
+
+class PathsConfig(BaseModel):
+    """Filesystem locations for default output, Obsidian vault, and templates."""
+
+    default_output_dir: str = ""
     vault_path: str = ""
     articles_subdir: str = "Leituras/Artigos"
     note_template: str = ""
+    article_template: str = ""
     html_template: str = ""
 
-    def resolve_output_root(self, fallback_root: Path | None = None) -> Path:
-        """Resolve the target articles directory without hardcoding machine paths."""
-        if self.vault_path.strip():
-            base = Path(self.vault_path).expanduser()
-        elif fallback_root is not None:
-            base = fallback_root
-        else:
-            base = Path.cwd() / "output"
-        return base / self.articles_subdir if self.articles_subdir.strip() else base
+    def resolve_output_root(
+        self,
+        fallback_root: Path | None = None,
+        *,
+        reading_mode: bool = False,
+    ) -> Path:
+        """Resolve the target directory for either clean articles or Obsidian reading notes."""
+        if reading_mode:
+            if self.vault_path.strip():
+                base = Path(self.vault_path).expanduser()
+            elif fallback_root is not None:
+                base = fallback_root
+            else:
+                base = Path.cwd() / "output"
+            return base / self.articles_subdir if self.articles_subdir.strip() else base
+
+        if self.default_output_dir.strip():
+            return Path(self.default_output_dir).expanduser()
+        if fallback_root is not None:
+            return fallback_root
+        return Path.cwd() / "output"
 
 
 class ConversionConfig(BaseModel):
@@ -43,6 +64,7 @@ class ConversionConfig(BaseModel):
 
     backend: str = "mineru"
     fallback_backends: list[str] = Field(default_factory=lambda: ["docling"])
+    default_mode: NoteMode = NoteMode.ARTICLE
     pdf_action: PdfAction = PdfAction.COPY
     compress_pdf: bool = True
     export_html: bool = False

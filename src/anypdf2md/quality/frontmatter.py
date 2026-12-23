@@ -9,7 +9,7 @@ import yaml
 from anypdf2md.domain.models import Document, IssueSeverity, QualityIssue
 
 _DOI_STRICT_RE = re.compile(r"^10\.\d{4,9}/\S+$")
-_REQUIRED_FRONTMATTER_KEYS: tuple[str, ...] = ("type", "citekey", "title", "status")
+_REQUIRED_FRONTMATTER_KEYS: tuple[str, ...] = ("type", "citekey", "title")
 
 
 class FrontmatterQualityChecker:

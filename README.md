@@ -66,14 +66,23 @@ reasoning_effort = "none"
 ## Uso da CLI
 
 ```bash
-# Converter um PDF com o backend padrão (MinerU)
-uv run anypdf2md convert artigo.pdf
+# Converter como artigo limpo de fundamentação teórica (padrão: sem seções de leitura)
+uv run anypdf2md convert artigo.pdf --output ~/Documentos/Pesquisa/Referencias
+
+# Converter como Leitura completa direto para o Obsidian (MyVault/Leituras/Artigos/<citekey>/)
+uv run anypdf2md convert artigo.pdf --leitura
 
 # Exportar também HTML5 semântico offline (<citekey>.html)
 uv run anypdf2md convert artigo.pdf --html
 
 # Rodar revisão seletiva com LLM local (LM Studio) só nas páginas com tabelas/figuras/issues
-uv run anypdf2md convert artigo.pdf --review
+uv run anypdf2md convert artigo.pdf --leitura --review --html
+
+# Abrir a interface gráfica local (drag-and-drop de PDFs + seletor de pasta + todas as flags)
+uv run anypdf2md ui
+
+# Gerar ícone clicável nativo do macOS (AnyPDF2MD.app — sem abrir terminal)
+uv run python scripts/create_macos_app.py --dest .
 
 # Escolher backend, desativar lookup de DOI e definir pasta de saída
 uv run anypdf2md convert artigo.pdf --backend docling --no-fetch-doi --output ./output
@@ -118,7 +127,8 @@ src/anypdf2md/
 ├── metadata/      # Extratores locais + enriquecimento DOI fail-safe via CrossRef
 ├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
 ├── llm/           # Cliente OpenAI-compatible local-only, renderizador de página PNG e revisor cirúrgico (--review)
-├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, JinjaHtmlRenderer, Writer, Pipeline)
+├── services/      # Serviços SRP (Citekey, PypdfCompressor, JinjaNoteRenderer, JinjaHtmlRenderer, Writer, Pipeline, Factory)
+├── ui/            # Web UI local em 127.0.0.1 com drag-and-drop (stdlib puro, zero dependências extras)
 └── cli/           # CLI Typer + Rich
 ```
 

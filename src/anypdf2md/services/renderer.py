@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from anypdf2md.config.settings import NoteConfig, PathsConfig, PdfAction
+from anypdf2md.config.settings import NoteConfig, NoteMode, PathsConfig, PdfAction
 from anypdf2md.domain.models import Document
 
 _PRESERVED_BLOCKS: tuple[str, ...] = (
@@ -28,10 +28,13 @@ class JinjaNoteRenderer:
         note_config: NoteConfig,
         paths_config: PathsConfig,
         pdf_action: PdfAction = PdfAction.COPY,
+        *,
+        mode: NoteMode = NoteMode.READING,
     ) -> None:
         self._note_config = note_config
         self._paths_config = paths_config
         self._pdf_action = pdf_action
+        self._mode = mode
 
     def render(
         self,
@@ -80,27 +83,34 @@ class JinjaNoteRenderer:
         return rendered.rstrip() + "\n"
 
     def _resolve_template_path(self) -> Path:
-        configured = self._paths_config.note_template.strip()
+        is_article = self._mode == NoteMode.ARTICLE
+        configured = (
+            self._paths_config.article_template.strip()
+            if is_article
+            else self._paths_config.note_template.strip()
+        )
+        default_filename = "article_note.md.j2" if is_article else "reading_note.md.j2"
+
         if configured:
             path = Path(configured).expanduser()
             if not path.is_file():
                 raise FileNotFoundError(f"Configured note template not found: {path}")
             return path
 
-        # Locate default templates/reading_note.md.j2 in repo, cwd, or bundled wheel package
-        repo_template = Path(__file__).resolve().parents[3] / "templates" / "reading_note.md.j2"
+        # Locate default template in repo, bundled wheel package, or cwd
+        repo_template = Path(__file__).resolve().parents[3] / "templates" / default_filename
         if repo_template.is_file():
             return repo_template
 
-        bundled_template = Path(__file__).resolve().parents[1] / "_templates" / "reading_note.md.j2"
+        bundled_template = Path(__file__).resolve().parents[1] / "_templates" / default_filename
         if bundled_template.is_file():
             return bundled_template
 
-        cwd_template = Path.cwd() / "templates" / "reading_note.md.j2"
+        cwd_template = Path.cwd() / "templates" / default_filename
         if cwd_template.is_file():
             return cwd_template
 
-        raise FileNotFoundError("Default note template 'templates/reading_note.md.j2' not found.")
+        raise FileNotFoundError(f"Default note template 'templates/{default_filename}' not found.")
 
     def _build_frontmatter(
         self,
@@ -129,18 +139,25 @@ class JinjaNoteRenderer:
             "journal": meta.journal or None,
             "doi": meta.doi or None,
             "url": meta.url or (f"https://doi.org/{meta.doi}" if meta.doi else None),
-            "tags": tags,
+            "tags": tags
+            if self._mode == NoteMode.READING
+            else [t for t in tags if t != "leitura/artigo"],
             "keywords": list(meta.keywords),
-            "status": self._note_config.default_status,
-            "rating": None,
-            "project": None,
-            "added": date.today().isoformat(),
-            "read_date": None,
             "pdf": pdf_link or None,
-            "zotero_key": meta.zotero_key or None,
             "converter": document.backend_name,
             "reviewed_by_llm": reviewed_by_llm,
         }
+        if self._mode == NoteMode.READING:
+            frontmatter.update(
+                {
+                    "status": self._note_config.default_status,
+                    "rating": None,
+                    "project": None,
+                    "added": date.today().isoformat(),
+                    "read_date": None,
+                    "zotero_key": meta.zotero_key or None,
+                }
+            )
         frontmatter.update(self._note_config.extra_frontmatter)
         return frontmatter
 

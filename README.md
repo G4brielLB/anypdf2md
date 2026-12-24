@@ -260,4 +260,4 @@ uv build
 - **Automação**: pasta monitorada (`anypdf2md watch`) e conversão em lote por diretório (`anypdf2md batch`).
 - **Ecossistema**: servidor MCP e plugin dedicado para Obsidian.
 
-Consulte [AGENTS.md](AGENTS.md) e [CLAUDE.md](CLAUDE.md) para diretrizes de contribuição. Licenciado sob [MIT](LICENSE).
+Consulte [AGENTS.md](AGENTS.md) e [CLAUDE.md](CLAUDE.md) para diretrizes de contribuição. Licenciado sob [GNU AGPL-3.0](LICENSE).

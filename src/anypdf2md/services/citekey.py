@@ -8,6 +8,7 @@ from pathlib import Path
 
 from anypdf2md.config.settings import CitekeyConfig
 from anypdf2md.domain.models import Metadata
+from anypdf2md.text_patterns import YEAR_RE
 
 _STOPWORDS: frozenset[str] = frozenset(
     {
@@ -48,7 +49,6 @@ _STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
-_YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]+")
 
 
@@ -92,14 +92,14 @@ class BetterBibTexCitekeyGenerator:
             lead = re.sub(r"\bet\s+al\.?", "", lead, flags=re.IGNORECASE).strip()
             lead = lead.split(",")[0].strip()
             parts = _WORD_RE.findall(lead)
-            if parts and not _YEAR_RE.fullmatch(parts[0]):
+            if parts and not YEAR_RE.fullmatch(parts[0]):
                 return self._sanitize(parts[-1])
         return "unknown"
 
     def _extract_year_token(self, metadata: Metadata, source_pdf: Path) -> str:
         if metadata.year is not None:
             return str(metadata.year)
-        match = _YEAR_RE.search(source_pdf.stem)
+        match = YEAR_RE.search(source_pdf.stem)
         return match.group(1) if match else ""
 
     def _extract_shorttitle_token(self, metadata: Metadata, source_pdf: Path) -> str:

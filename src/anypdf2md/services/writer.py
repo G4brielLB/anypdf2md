@@ -11,12 +11,12 @@ from anypdf2md.config.settings import AppConfig, PdfAction
 from anypdf2md.domain.models import (
     ConversionResult,
     Document,
-    IssueSeverity,
     QualityIssue,
     ReviewEdit,
 )
-from anypdf2md.domain.protocols import PdfCompressor
+from anypdf2md.domain.protocols import PdfCompressor, ReportRenderer
 from anypdf2md.services.file_hash import sha256_of_file
+from anypdf2md.services.report import MarkdownReportRenderer
 
 
 class FilesystemArticleWriter:
@@ -26,8 +26,10 @@ class FilesystemArticleWriter:
         self,
         config: AppConfig,
         pdf_compressor: PdfCompressor | None = None,
+        report_renderer: ReportRenderer | None = None,
     ) -> None:
         self._config = config
+        self._report_renderer = report_renderer or MarkdownReportRenderer()
         self._pdf_compressor = pdf_compressor
 
     def write(
@@ -93,18 +95,7 @@ class FilesystemArticleWriter:
         )
 
         report_path = article_dir / "conversion-report.md"
-        report_markdown = self._build_report(
-            citekey=citekey,
-            document=document,
-            issues=issues,
-            review_edits=review_edits,
-            orig_bytes=orig_bytes,
-            final_bytes=final_bytes,
-            reviewed_by_llm=reviewed_by_llm,
-        )
-        report_path.write_text(report_markdown, encoding="utf-8")
-
-        return ConversionResult(
+        result = ConversionResult(
             citekey=citekey,
             document=document,
             output_dir=article_dir,
@@ -120,6 +111,8 @@ class FilesystemArticleWriter:
             pdf_original_bytes=orig_bytes,
             pdf_final_bytes=final_bytes,
         )
+        report_path.write_text(self._report_renderer.render(result), encoding="utf-8")
+        return result
 
     def _handle_source_pdf(
         self,
@@ -151,124 +144,3 @@ class FilesystemArticleWriter:
 
         shutil.copy2(source_pdf, destination_pdf)
         return destination_pdf, orig_bytes, orig_bytes
-
-    @staticmethod
-    def _build_report(
-        *,
-        citekey: str,
-        document: Document,
-        issues: list[QualityIssue],
-        review_edits: list[ReviewEdit],
-        orig_bytes: int,
-        final_bytes: int,
-        reviewed_by_llm: bool,
-    ) -> str:
-        error_count = sum(1 for i in issues if i.severity == IssueSeverity.ERROR)
-        warning_count = sum(1 for i in issues if i.severity == IssueSeverity.WARNING)
-        info_count = sum(1 for i in issues if i.severity == IssueSeverity.INFO)
-
-        lines: list[str] = [
-            f"# Conversion Report — `{citekey}`",
-            "",
-            "## Summary",
-            f"- **Source PDF**: `{document.source_pdf.name}`",
-            f"- **Backend**: `{document.backend_name}`",
-            f"- **Pages**: {document.page_count}",
-            f"- **Figures extracted**: {len(document.figures)}",
-            f"- **Tables detected**: {len(document.tables)}",
-            f"- **Sections detected**: {len(document.sections)}",
-            f"- **Elapsed time**: {document.elapsed_seconds:.2f}s",
-            f"- **Quality issues**: {error_count} error(s), {warning_count} warning(s), "
-            f"{info_count} info",
-            f"- **LLM reviewed**: {'yes' if reviewed_by_llm else 'no'}",
-        ]
-
-        if orig_bytes > 0 and final_bytes > 0:
-            saved = orig_bytes - final_bytes
-            pct = (saved / orig_bytes) * 100.0
-            lines.append(
-                f"- **PDF size**: {orig_bytes / 1024:.1f} KB -> {final_bytes / 1024:.1f} KB "
-                f"({pct:.1f}% saved)"
-            )
-
-        lines.extend(["", "## Quality Warnings & Issues"])
-        if not issues and not document.warnings:
-            lines.append("No quality issues reported.")
-        else:
-            severity_rank = {
-                IssueSeverity.ERROR: 0,
-                IssueSeverity.WARNING: 1,
-                IssueSeverity.INFO: 2,
-            }
-            sorted_issues = sorted(
-                issues,
-                key=lambda i: (
-                    severity_rank.get(i.severity, 3),
-                    i.page_number if i.page_number is not None else 9999,
-                    i.code,
-                ),
-            )
-            for warning in document.warnings:
-                lines.append(f"- **[warning]** `backend`: {warning}")
-            for issue in sorted_issues:
-                page_ref = (
-                    f"Page {issue.page_number}" if issue.page_number is not None else "Global"
-                )
-                checker_tag = f" ({issue.checker})" if issue.checker else ""
-                lines.append(
-                    f"- **[{issue.severity.value}]** {page_ref} — `{issue.code}`{checker_tag}: "
-                    f"{issue.message}"
-                )
-
-        # Highlight pages that qualify for selective local LLM vision review (Phase 5)
-        issues_by_page: dict[int, int] = {}
-        for issue in issues:
-            if issue.page_number is not None and issue.severity != IssueSeverity.INFO:
-                issues_by_page[issue.page_number] = issues_by_page.get(issue.page_number, 0) + 1
-
-        flagged_rows: list[str] = []
-        for page in document.pages:
-            reasons: list[str] = []
-            if page.has_tables:
-                reasons.append("tables")
-            if page.has_figures:
-                reasons.append("figures")
-            if page.confidence < 0.85:
-                reasons.append(f"low-confidence ({page.confidence:.2f})")
-            if page.page_number in issues_by_page:
-                reasons.append(f"{issues_by_page[page.page_number]} issue(s)")
-            if reasons:
-                flagged_rows.append(
-                    f"| {page.page_number} | {page.char_count} | {page.confidence:.2f} | "
-                    f"{', '.join(reasons)} |"
-                )
-
-        lines.extend(["", "## Pages Flagged for Selective Review (`--review`)"])
-        if not flagged_rows:
-            lines.append("No pages flagged (all pages are high-confidence prose).")
-        else:
-            lines.extend(
-                [
-                    "| Page | Chars | Confidence | Reasons |",
-                    "|---:|---:|---:|---|",
-                    *flagged_rows,
-                ]
-            )
-
-        lines.extend(["", "## LLM Review Changes"])
-        if not review_edits:
-            lines.append("No LLM review edits applied.")
-        else:
-            for edit in review_edits:
-                page_ref = f"Page {edit.page_number}" if edit.page_number is not None else "Global"
-                before_snip = edit.before.replace("\n", " ").strip()[:100]
-                after_snip = edit.after.replace("\n", " ").strip()[:100]
-                diff_part = (
-                    f" (`{before_snip}` -> `{after_snip}`)" if before_snip or after_snip else ""
-                )
-                lines.append(
-                    f"- **{page_ref} — `{edit.field_or_section}`**: {edit.reason}{diff_part}"
-                )
-
-        lines.append("")
-        return "\n".join(lines)

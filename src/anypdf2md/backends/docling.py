@@ -9,15 +9,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from pypdf import PdfReader
-
+from anypdf2md.backends.common import extract_basic_metadata, parse_sections_from_markdown
 from anypdf2md.config.settings import ConversionConfig
-from anypdf2md.domain.models import Document, Figure, Metadata, Page, Section, Table
+from anypdf2md.domain.models import Document, Figure, Page, Table
+from anypdf2md.text_patterns import MATH_RE
 
-_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
-_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
-_MATH_RE = re.compile(r"\$\$[\s\S]+?\$\$|\$[^$\n]+\$")
 _IMAGE_PLACEHOLDER = "<!-- image -->"
 
 
@@ -53,9 +49,9 @@ class DoclingBackend:
         markdown = self._link_figures_in_markdown(raw_markdown, picture_refs)
         markdown = self._replace_complex_tables_with_html(markdown, tables)
 
-        sections = self._extract_sections(markdown)
+        sections = parse_sections_from_markdown(markdown)
         pages = self._extract_pages(dl_doc, tables, figures)
-        metadata = self._extract_metadata(pdf_path, markdown, sections)
+        metadata, _ = extract_basic_metadata(pdf_path, markdown, sections)
 
         warnings: list[str] = []
         missing_formulas = markdown.count("<!-- formula-not-decoded -->")
@@ -100,16 +96,6 @@ class DoclingBackend:
             format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options)}
         )
         return self._converter
-
-    @staticmethod
-    def _extract_sections(markdown: str) -> list[Section]:
-        sections: list[Section] = []
-        for match in _HEADING_RE.finditer(markdown):
-            level = len(match.group(1))
-            title = match.group(2).strip()
-            if title:
-                sections.append(Section(title=title, level=level, page_number=1))
-        return sections
 
     @staticmethod
     def _extract_tables(dl_doc: Any) -> list[Table]:
@@ -280,50 +266,8 @@ class DoclingBackend:
                     confidence=1.0 if len(page_md.strip()) >= 80 else 0.5,
                     has_tables=page_no in table_pages,
                     has_figures=page_no in figure_pages,
-                    has_equations=bool(_MATH_RE.search(page_md)),
+                    has_equations=bool(MATH_RE.search(page_md)),
                     char_count=len(page_md),
                 )
             )
         return pages
-
-    @staticmethod
-    def _extract_metadata(
-        pdf_path: Path,
-        markdown: str,
-        sections: list[Section],
-    ) -> Metadata:
-        pdf_title = ""
-        authors: list[str] = []
-        keywords: list[str] = []
-        year: int | None = None
-
-        try:
-            reader = PdfReader(str(pdf_path))
-            raw_meta: Any = reader.metadata or {}
-            pdf_title = str(raw_meta.get("/Title") or "").strip()
-            raw_author = str(raw_meta.get("/Author") or "").strip()
-            authors = [a.strip() for a in re.split(r"[;,]", raw_author) if a.strip()]
-            raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
-            keywords = [k.strip() for k in re.split(r"[;,]", raw_keywords) if k.strip()]
-            creation = str(raw_meta.get("/CreationDate") or "")
-            year_match = _YEAR_RE.search(creation)
-            if year_match:
-                year = int(year_match.group(1))
-        except Exception:
-            pass
-
-        if year is None:
-            stem_match = _YEAR_RE.search(pdf_path.stem)
-            if stem_match:
-                year = int(stem_match.group(1))
-
-        title = pdf_title or (sections[0].title if sections else pdf_path.stem)
-        doi_match = _DOI_RE.search(markdown[:5000])
-        doi = doi_match.group(1).rstrip(".,;)") if doi_match else ""
-        return Metadata(
-            title=title,
-            authors=authors,
-            year=year,
-            doi=doi,
-            keywords=keywords,
-        )

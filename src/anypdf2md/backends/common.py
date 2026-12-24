@@ -1,4 +1,4 @@
-"""Shared helpers for CLI-backed PDF conversion adapters (MinerU, Marker)."""
+"""Shared helpers for PDF conversion backends."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from typing import Any
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Figure, Metadata, Page, Section, Table
+from anypdf2md.text_patterns import DOI_RE, HEADING_RE, MATH_RE
 
-_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
-_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
+# No word boundaries: dates come as "D:20240501..." and file names as "paper2024v2"
+_EMBEDDED_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
 _MD_TABLE_RE = re.compile(
     r"(?:^\|.+\|\s*\n^\|[\s:|-]+\|\s*\n(?:^\|.+\|\s*(?:\n|$))+)",
     re.MULTILINE,
@@ -25,13 +25,12 @@ _DATA_URI_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _FIGURE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"})
-_MATH_RE = re.compile(r"\$\$[\s\S]+?\$\$|\$[^$\n]+\$")
 
 
 def parse_sections_from_markdown(markdown: str) -> list[Section]:
     """Extract Markdown headings into Section domain objects."""
     sections: list[Section] = []
-    for match in _HEADING_RE.finditer(markdown):
+    for match in HEADING_RE.finditer(markdown):
         level = len(match.group(1))
         title = match.group(2).strip()
         if title:
@@ -191,19 +190,19 @@ def extract_basic_metadata(
         raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
         keywords = [k.strip() for k in re.split(r"[;,]", raw_keywords) if k.strip()]
         creation = str(raw_meta.get("/CreationDate") or "")
-        year_match = _YEAR_RE.search(creation)
+        year_match = _EMBEDDED_YEAR_RE.search(creation)
         if year_match:
             year = int(year_match.group(1))
     except Exception:
         pass
 
     if year is None:
-        stem_match = _YEAR_RE.search(pdf_path.stem)
+        stem_match = _EMBEDDED_YEAR_RE.search(pdf_path.stem)
         if stem_match:
             year = int(stem_match.group(1))
 
     title = pdf_title or (sections[0].title if sections else pdf_path.stem)
-    doi_match = _DOI_RE.search(markdown[:5000])
+    doi_match = DOI_RE.search(markdown[:5000])
     doi = doi_match.group(1).rstrip(".,;)") if doi_match else ""
     return Metadata(title=title, authors=authors, year=year, doi=doi, keywords=keywords), page_count
 
@@ -216,7 +215,7 @@ def build_summary_pages(
     has_figures: bool,
 ) -> list[Page]:
     """Build Page entries when a CLI backend only emits document-level Markdown."""
-    has_equations = bool(_MATH_RE.search(markdown))
+    has_equations = bool(MATH_RE.search(markdown))
     if page_count <= 1:
         return [
             Page(

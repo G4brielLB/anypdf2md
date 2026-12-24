@@ -82,6 +82,13 @@ class FrontmatterQualityChecker:
         return issues
 
 
+class FrontmatterNoteValidator:
+    """Verifies the YAML frontmatter of the note that is about to be written."""
+
+    def validate(self, note_markdown: str) -> list[QualityIssue]:
+        return validate_rendered_frontmatter(note_markdown)
+
+
 def validate_rendered_frontmatter(note_markdown: str) -> list[QualityIssue]:
     """Verify that the rendered Obsidian note starts with valid, parseable YAML frontmatter."""
     if not note_markdown.startswith("---\n"):

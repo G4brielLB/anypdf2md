@@ -10,7 +10,6 @@ from typing import Protocol
 from anypdf2md.config.settings import LlmConfig
 from anypdf2md.domain.models import (
     Document,
-    IssueSeverity,
     Metadata,
     Page,
     QualityIssue,
@@ -18,6 +17,7 @@ from anypdf2md.domain.models import (
 )
 from anypdf2md.llm.client import LlmConnectionError, OpenAICompatibleClient, extract_json_object
 from anypdf2md.llm.page_renderer import PdfPageImageRenderer
+from anypdf2md.quality.review_policy import PageReviewPolicy
 
 _PAGE_REVIEW_SYSTEM_PROMPT = (
     "You are a strict academic PDF-to-Markdown conversion auditor. "
@@ -57,11 +57,13 @@ class SelectiveVisionLlmReviewer:
         client: OpenAICompatibleClient | None = None,
         page_renderer: PdfPageImageRenderer | None = None,
         on_progress: Callable[[str], None] | None = None,
+        review_policy: PageReviewPolicy | None = None,
     ) -> None:
         self._config = config
         self._client = client or OpenAICompatibleClient(config)
         self._page_renderer = page_renderer or PdfPageImageRenderer(max_dim=config.image_max_dim)
         self._on_progress = on_progress
+        self._review_policy = review_policy or PageReviewPolicy()
 
     def review(
         self,
@@ -89,11 +91,9 @@ class SelectiveVisionLlmReviewer:
             document.warnings.append(f"LLM metadata review skipped: {exc}")
 
         # 2. Selectively review ONLY flagged pages (tables, figures, low confidence, issues)
-        flagged_pages = self.select_pages_for_review(
-            document,
-            issues,
-            max_pages=self._config.max_review_pages,
-        )
+        flagged_pages = [
+            page for page, _reasons in self._review_policy.flagged_pages(document, issues)
+        ][: max(0, self._config.max_review_pages)]
         total_flagged = len(flagged_pages)
         for idx, page in enumerate(flagged_pages, start=1):
             self._notify(f"Reviewing flagged page {page.page_number} ({idx}/{total_flagged})...")
@@ -108,30 +108,6 @@ class SelectiveVisionLlmReviewer:
     def _notify(self, message: str) -> None:
         if self._on_progress is not None:
             self._on_progress(message)
-
-    @staticmethod
-    def select_pages_for_review(
-        document: Document,
-        issues: list[QualityIssue],
-        *,
-        max_pages: int = 12,
-    ) -> list[Page]:
-        """Return only pages with tables, figures, low confidence, or non-INFO issues."""
-        issue_pages = {
-            issue.page_number
-            for issue in issues
-            if issue.page_number is not None and issue.severity != IssueSeverity.INFO
-        }
-        selected: list[Page] = []
-        for page in document.pages:
-            if (
-                page.has_tables
-                or page.has_figures
-                or page.confidence < 0.85
-                or page.page_number in issue_pages
-            ):
-                selected.append(page)
-        return selected[: max(0, max_pages)]
 
     def _review_page(
         self,

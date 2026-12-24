@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from anypdf2md.config.settings import AppConfig, LlmConfig
+from anypdf2md.config.settings import AppConfig, LlmConfig, load_config
 from anypdf2md.domain.models import Document, Metadata
 from anypdf2md.llm import (
     LlmConnectionError,
@@ -22,7 +22,7 @@ from anypdf2md.llm import (
     SelectiveVisionLlmReviewer,
 )
 from anypdf2md.services.factory import build_pipeline
-from anypdf2md.ui.server import _collect_status, _UiState
+from anypdf2md.ui.status import collect_status
 
 Responder = Callable[[str, dict[str, Any]], tuple[int, dict[str, Any]]]
 CHAT_OK = {"choices": [{"message": {"content": "ok"}}]}
@@ -189,7 +189,7 @@ def test_ui_status_never_contacts_external_api(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     with patch.object(OpenAICompatibleClient, "_open") as opened:
-        status = _collect_status(_UiState(config))["llm"]
+        status = collect_status(load_config(config))["llm"]
     opened.assert_not_called()
     assert (status["is_remote"], status["host"]) == (True, "api.example.com")
     assert status["selected_model"] == "m"

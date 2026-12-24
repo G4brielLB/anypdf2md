@@ -100,8 +100,24 @@ class NoteConfig(BaseModel):
 
     default_type: str = "article"
     default_status: str = "a-ler"
-    default_tags: list[str] = Field(default_factory=lambda: ["leitura/artigo"])
+    default_tags: list[str] = Field(default_factory=list)
+    # Only used in reading mode
+    reading_tags: list[str] = Field(default_factory=lambda: ["leitura/artigo"])
     extra_frontmatter: dict[str, Any] = Field(default_factory=dict)
+
+
+class QualityConfig(BaseModel):
+    """Thresholds used by the conversion report and by `--review`."""
+
+    low_confidence_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
+
+
+class PluginsConfig(BaseModel):
+    """Installed extensions to run, in order. Nothing runs unless it is listed here."""
+
+    post_processors: list[str] = Field(default_factory=list)
+    metadata_extractors: list[str] = Field(default_factory=list)
+    quality_checkers: list[str] = Field(default_factory=list)
 
 
 class LlmConfig(BaseModel):
@@ -148,6 +164,8 @@ class AppConfig(BaseModel):
     citekey: CitekeyConfig = Field(default_factory=CitekeyConfig)
     metadata: MetadataConfig = Field(default_factory=MetadataConfig)
     note: NoteConfig = Field(default_factory=NoteConfig)
+    quality: QualityConfig = Field(default_factory=QualityConfig)
+    plugins: PluginsConfig = Field(default_factory=PluginsConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
     ui: UiConfig = Field(default_factory=UiConfig)
 

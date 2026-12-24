@@ -5,9 +5,8 @@ from __future__ import annotations
 import re
 
 from anypdf2md.domain.models import Document, Metadata
+from anypdf2md.text_patterns import DOI_RE, YEAR_RE
 
-_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b")
-_YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 _KEYWORDS_RE = re.compile(
     r"^(?:\*\*|__)?(?:Keywords?|Key\s+words?|Index\s+Terms|Palavras-chave)"
     r"(?:\*\*|__)?\s*[:\u2014\u2013-]\s*(.+)$",
@@ -105,7 +104,7 @@ class LocalAcademicMetadataExtractor:
         head = markdown[:6000]
         tail = markdown[-3000:] if len(markdown) > 6000 else ""
         for region in (head, tail):
-            match = _DOI_RE.search(region)
+            match = DOI_RE.search(region)
             if match:
                 return match.group(1).rstrip(".,;)]}")
         return ""
@@ -183,10 +182,10 @@ class LocalAcademicMetadataExtractor:
 
     @staticmethod
     def _extract_year(markdown: str, pdf_stem: str) -> int | None:
-        stem_match = _YEAR_RE.search(pdf_stem)
+        stem_match = YEAR_RE.search(pdf_stem)
         if stem_match:
             return int(stem_match.group(1))
-        head_match = _YEAR_RE.search(markdown[:3000])
+        head_match = YEAR_RE.search(markdown[:3000])
         if head_match:
             year = int(head_match.group(1))
             if 1900 <= year <= 2100:

@@ -20,7 +20,8 @@ from anypdf2md.domain.models import Document, Metadata
 from anypdf2md.llm import LlmConnectionError, OpenAICompatibleClient
 from anypdf2md.services.html_renderer import JinjaHtmlRenderer
 from anypdf2md.services.html_sanitizer import sanitize_article_html
-from anypdf2md.ui import server as ui_server
+from anypdf2md.services.outcome import ConversionOutcome
+from anypdf2md.ui import create_ui_server, desktop, jobs
 
 Reply = tuple[int, dict[str, str], bytes]
 
@@ -149,13 +150,9 @@ def test_figures_are_only_collected_from_backend_output(tmp_path: Path) -> None:
 
 class _Ui:
     def __init__(self, config_path: Path) -> None:
-        self.server = ui_server.create_ui_server(port=0, config_path=config_path)
+        self.server = create_ui_server(port=0, config_path=config_path)
         self.port = self.server.server_address[1]
-        self.state = next(
-            cell.cell_contents
-            for cell in self.server.RequestHandlerClass.do_GET.__closure__ or ()  # type: ignore[attr-defined]
-            if isinstance(cell.cell_contents, ui_server._UiState)
-        )
+        self.state = self.server.jobs
         _serve(self.server)
 
     def request(
@@ -190,7 +187,7 @@ def ui(tmp_path: Path) -> Iterator[_Ui]:
 def test_ui_rejects_requests_from_other_sites(ui: _Ui, headers: dict[str, str], path: str) -> None:
     with (
         patch.object(ui.state, "create_job") as create_job,
-        patch.object(ui_server, "_pick_folder_macos") as pick_folder,
+        patch.object(desktop, "pick_folder") as pick_folder,
     ):
         assert ui.request("POST", path, b"{}", headers)[0] == 403
     create_job.assert_not_called()
@@ -222,8 +219,8 @@ def test_ui_preview_serves_html_and_figures_without_traversal(ui: _Ui, tmp_path:
     (tmp_path / "k" / "secret.png").write_bytes(b"secret")
     html = tmp_path / "k" / "k.html"
     html.write_text("<p>hi</p>", encoding="utf-8")
-    item = ui_server._JobItemResult(filename="x.pdf", html_path=str(html))
-    ui.state._jobs["j"] = ui_server._ConversionJob(job_id="j", items=[item])
+    item = ConversionOutcome(filename="x.pdf", html_path=str(html))
+    ui.state._jobs["j"] = jobs.ConversionJob(job_id="j", items=[item])
 
     status, headers, body = ui.request("GET", "/preview/j/0/")
     assert (status, body) == (200, b"<p>hi</p>")
@@ -250,12 +247,14 @@ def test_ui_keeps_same_named_uploads_apart_and_never_symlinks_them(tmp_path: Pat
     config = tmp_path / "c.toml"
     config.write_text("", encoding="utf-8")
     with (
-        patch.object(ui_server, "build_pipeline", side_effect=_build),
-        patch("anypdf2md.ui.server.threading.Thread") as thread,
+        patch.object(jobs, "build_pipeline", side_effect=_build),
+        patch("anypdf2md.ui.jobs.threading.Thread") as thread,
     ):
-        job = ui_server._UiState(config).create_job(
+        job = jobs.JobManager(config).create_job(
             uploaded_files=[("paper.pdf", b"A"), ("Paper.pdf", b"B"), ("paper (2).pdf", b"C")],
-            options={"pdf_action": "symlink", "output_dir": str(tmp_path)},
+            request=jobs.JobRequest.from_form(
+                {"pdf_action": "symlink", "output_dir": str(tmp_path)}
+            ),
         )
         call = thread.call_args.kwargs
         call["target"](*call["args"])
@@ -268,12 +267,12 @@ def test_folder_picker_passes_path_as_argument_not_as_script(tmp_path: Path) -> 
     folder = tmp_path / 'a\\" & (do shell script "x") & "'
     folder.mkdir()
     with (
-        patch("anypdf2md.ui.server.platform.system", return_value="Darwin"),
-        patch("anypdf2md.ui.server.subprocess.run") as run,
+        patch("anypdf2md.ui.desktop.platform.system", return_value="Darwin"),
+        patch("anypdf2md.ui.desktop.subprocess.run") as run,
     ):
         run.return_value.returncode = 0
         run.return_value.stdout = "/chosen/\n"
-        assert ui_server._pick_folder_macos(str(folder)) == "/chosen"
+        assert desktop.pick_folder(str(folder)) == "/chosen"
     command = run.call_args.args[0]
     assert "do shell script" not in command[2]
     assert command[3] == str(folder.resolve())

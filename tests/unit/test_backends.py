@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from anypdf2md.backends.common import collect_and_rewrite_figures
+from anypdf2md.backends.common import collect_and_rewrite_figures, extract_basic_metadata
 from anypdf2md.backends.docling import DoclingBackend
 from anypdf2md.backends.marker import MarkerBackend
 from anypdf2md.backends.mineru import MinerUBackend
@@ -53,12 +53,13 @@ def test_docling_replaces_only_complex_tables_with_html() -> None:
     assert complex_md not in updated
 
 
-def test_docling_extract_metadata_reads_pypdf_fields(sample_minimal_pdf: Path) -> None:
-    meta = DoclingBackend._extract_metadata(
+def test_basic_metadata_reads_pypdf_fields(sample_minimal_pdf: Path) -> None:
+    meta, page_count = extract_basic_metadata(
         sample_minimal_pdf,
         markdown="# Heading\n\nDOI: 10.1234/edge.2024.001",
         sections=[],
     )
+    assert page_count == 1
     assert meta.title == "Edge Vision for Precision Livestock"
     assert meta.year == 2024
     assert meta.doi == "10.1234/edge.2024.001"
@@ -143,7 +144,7 @@ def test_mineru_backend_parses_subprocess_output(
     backend = MinerUBackend(ConversionConfig())
     with (
         patch.object(backend, "_resolve_executable", return_value="/usr/local/bin/mineru-kit"),
-        patch("anypdf2md.backends.mineru.subprocess.run", side_effect=_fake_run),
+        patch("anypdf2md.backends.cli_backend.subprocess.run", side_effect=_fake_run),
     ):
         doc = backend.convert(sample_minimal_pdf)
 

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
+from importlib.metadata import EntryPoint
 
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.protocols import PdfBackend
+from anypdf2md.plugins import BACKENDS_GROUP, PluginError, installed_plugins, load_plugin
 
 BackendFactory = Callable[[ConversionConfig], PdfBackend]
 
@@ -33,6 +36,13 @@ class BackendRegistry:
             raise KeyError(f"Unknown backend {name!r}. Registered backends: {available}")
         return self._factories[key](config)
 
+    def is_available(self, name: str, config: ConversionConfig) -> bool:
+        """Report availability without letting one broken plugin hide the other backends."""
+        try:
+            return self.get(name, config).is_available()
+        except PluginError:
+            return False
+
     def resolve(
         self,
         preferred_name: str,
@@ -51,7 +61,11 @@ class BackendRegistry:
             if key not in self._factories:
                 errors.append(f"{name}: not registered")
                 continue
-            backend = self._factories[key](config)
+            try:
+                backend = self._factories[key](config)
+            except PluginError as exc:
+                errors.append(str(exc))
+                continue
             if backend.is_available():
                 return backend
             errors.append(f"{name}: dependency not installed")
@@ -63,13 +77,21 @@ class BackendRegistry:
 
 
 def create_default_registry() -> BackendRegistry:
-    """Build the default registry with built-in backends."""
+    """Build the registry with built-in backends plus those installed by other packages."""
     from anypdf2md.backends.docling import DoclingBackend
     from anypdf2md.backends.marker import MarkerBackend
     from anypdf2md.backends.mineru import MinerUBackend
 
     registry = BackendRegistry()
-    registry.register("docling", lambda cfg: DoclingBackend(cfg))
-    registry.register("marker", lambda cfg: MarkerBackend(cfg))
-    registry.register("mineru", lambda cfg: MinerUBackend(cfg))
+    for name, entry in installed_plugins(BACKENDS_GROUP).items():
+        registry.register(name, partial(_build_plugin_backend, entry))
+    # Registered last so a plugin can never replace a built-in backend
+    registry.register("docling", DoclingBackend)
+    registry.register("marker", MarkerBackend)
+    registry.register("mineru", MinerUBackend)
     return registry
+
+
+def _build_plugin_backend(entry: EntryPoint, config: ConversionConfig) -> PdfBackend:
+    backend: PdfBackend = load_plugin(entry)(config)
+    return backend

@@ -11,15 +11,16 @@ from rich.table import Table as RichTable
 
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
-from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction, load_config
+from anypdf2md.config.settings import NoteMode, PdfAction, load_config
 from anypdf2md.domain.models import IssueSeverity
 from anypdf2md.llm import (
     LlmConnectionError,
     OpenAICompatibleClient,
     PrivacyViolationError,
 )
+from anypdf2md.plugins import PluginError
 from anypdf2md.services.factory import build_pipeline
-from anypdf2md.services.pipeline import ConversionPipeline
+from anypdf2md.services.options import ConversionOptions
 from anypdf2md.ui import run_ui_server
 
 app = typer.Typer(
@@ -33,20 +34,6 @@ app.add_typer(config_app, name="config")
 app.add_typer(llm_app, name="llm")
 
 console = Console()
-
-
-def _build_pipeline(
-    config: AppConfig,
-    backend_override: str | None = None,
-    *,
-    mode: NoteMode | None = None,
-) -> ConversionPipeline:
-    return build_pipeline(
-        config,
-        backend_override=backend_override,
-        mode=mode,
-        on_progress=lambda msg: console.print(f"  [dim]{msg}[/dim]"),
-    )
 
 
 @app.callback(invoke_without_command=True)
@@ -126,28 +113,18 @@ def convert(
 ) -> None:
     """Convert a single PDF into Markdown (clean document or Obsidian reading note)."""
     try:
-        cfg = load_config(config_file)
-        if pdf_action is not None:
-            cfg.conversion.pdf_action = pdf_action
-        if no_compress:
-            cfg.conversion.compress_pdf = False
-        if html is not None:
-            cfg.conversion.export_html = html
-        if fetch_doi is not None:
-            cfg.metadata.fetch_doi = fetch_doi
-        if review is not None:
-            cfg.llm.enabled = review
-        if llm_model is not None:
-            cfg.llm.model = llm_model
-
-        if leitura is True:
-            mode = NoteMode.READING
-        elif leitura is False:
-            mode = NoteMode.ARTICLE
-        else:
-            mode = cfg.conversion.default_mode
-
-        pipeline = _build_pipeline(cfg, backend_override=backend, mode=mode)
+        options = ConversionOptions(
+            backend=backend,
+            mode=None if leitura is None else NoteMode.READING if leitura else NoteMode.ARTICLE,
+            pdf_action=pdf_action,
+            compress_pdf=False if no_compress else None,
+            export_html=html,
+            fetch_doi=fetch_doi,
+            review=review,
+            llm_model=llm_model,
+        )
+        cfg = options.apply_to(load_config(config_file))
+        pipeline = build_pipeline(cfg, on_progress=lambda msg: console.print(f"  [dim]{msg}[/dim]"))
         result = pipeline.run(
             pdf,
             output_root=output,
@@ -162,6 +139,7 @@ def convert(
         ValueError,
         PrivacyViolationError,
         LlmConnectionError,
+        PluginError,
     ) as exc:
         console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(code=1) from exc
@@ -209,8 +187,8 @@ def backends(
     table.add_column("Default")
 
     for name in registry.list_names():
-        instance = registry.get(name, cfg.conversion)
-        avail = "[green]yes[/green]" if instance.is_available() else "[yellow]no[/yellow]"
+        available = registry.is_available(name, cfg.conversion)
+        avail = "[green]yes[/green]" if available else "[yellow]no[/yellow]"
         is_default = "yes" if name == cfg.conversion.backend.lower() else ""
         table.add_row(name, avail, is_default)
 

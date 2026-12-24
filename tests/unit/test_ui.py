@@ -10,12 +10,10 @@ import pytest
 
 from anypdf2md.domain.models import Document, Metadata, Page
 from anypdf2md.llm import PrivacyViolationError
-from anypdf2md.ui.server import (
-    _collect_status,
-    _parse_multipart,
-    _UiState,
-    create_ui_server,
-)
+from anypdf2md.ui import create_ui_server
+from anypdf2md.ui.jobs import JobManager, JobRequest
+from anypdf2md.ui.multipart import parse_multipart
+from anypdf2md.ui.status import collect_status
 
 
 def test_ui_server_refuses_non_local_host() -> None:
@@ -36,7 +34,7 @@ def test_multipart_parser_extracts_fields_and_pdf_files() -> None:
         f"--{boundary}--\r\n"
     ).encode()
 
-    files, fields = _parse_multipart(f"multipart/form-data; boundary={boundary}", body)
+    files, fields = parse_multipart(f"multipart/form-data; boundary={boundary}", body)
     assert fields["reading_mode"] == "true"
     assert len(files) == 1
     assert files[0][0] == "paper.pdf"
@@ -61,8 +59,8 @@ backend = "docling"
         encoding="utf-8",
     )
 
-    state = _UiState(config_path=cfg_file)
-    status = _collect_status(state)
+    state = JobManager(config_path=cfg_file)
+    status = collect_status(state.load_config())
     assert status["default_output_dir"].endswith("refs")
     assert status["reading_output_dir"].endswith("MyVault/Leituras/Artigos")
     assert status["defaults"]["reading_mode"] is False
@@ -79,16 +77,18 @@ backend = "docling"
     with patch("anypdf2md.backends.docling.DoclingBackend.convert", return_value=fake_doc):
         job = state.create_job(
             uploaded_files=[("sample.pdf", sample_minimal_pdf.read_bytes())],
-            options={
-                "reading_mode": False,
-                "output_dir": str(tmp_path / "refs"),
-                "backend": "docling",
-                "export_html": True,
-                "review": False,
-                "fetch_doi": False,
-                "pdf_action": "copy",
-                "compress_pdf": True,
-            },
+            request=JobRequest.from_form(
+                {
+                    "reading_mode": "false",
+                    "output_dir": str(tmp_path / "refs"),
+                    "backend": "docling",
+                    "export_html": "true",
+                    "review": "false",
+                    "fetch_doi": "false",
+                    "pdf_action": "copy",
+                    "compress_pdf": "true",
+                }
+            ),
         )
         for _ in range(40):
             if job.status != "running":

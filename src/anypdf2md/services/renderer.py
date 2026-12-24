@@ -123,13 +123,6 @@ class JinjaNoteRenderer:
         title = meta.title.strip() or document.source_pdf.stem
         pdf_link = f"[[{citekey}.pdf]]" if self._pdf_action != PdfAction.NONE else ""
 
-        tags = list(self._note_config.default_tags)
-        suggested = meta.extra.get("suggested_tags")
-        if isinstance(suggested, list):
-            for tag in suggested:
-                t = str(tag).strip()
-                if t and t not in tags:
-                    tags.append(t)
         frontmatter: dict[str, Any] = {
             "type": self._note_config.default_type,
             "citekey": citekey,
@@ -139,9 +132,7 @@ class JinjaNoteRenderer:
             "journal": meta.journal or None,
             "doi": meta.doi or None,
             "url": meta.url or (f"https://doi.org/{meta.doi}" if meta.doi else None),
-            "tags": tags
-            if self._mode == NoteMode.READING
-            else [t for t in tags if t != "leitura/artigo"],
+            "tags": self._build_tags(meta.extra.get("suggested_tags")),
             "keywords": list(meta.keywords),
             "pdf": pdf_link or None,
             "converter": document.backend_name,
@@ -160,6 +151,17 @@ class JinjaNoteRenderer:
             )
         frontmatter.update(self._note_config.extra_frontmatter)
         return frontmatter
+
+    def _build_tags(self, suggested: object) -> list[str]:
+        reading_tags = self._note_config.reading_tags
+        tags = list(self._note_config.default_tags)
+        if self._mode == NoteMode.READING:
+            tags = [*reading_tags, *tags]
+        else:
+            tags = [tag for tag in tags if tag not in reading_tags]
+        if isinstance(suggested, list):
+            tags.extend(str(tag).strip() for tag in suggested)
+        return list(dict.fromkeys(tag for tag in tags if tag))
 
     @staticmethod
     def _restore_preserved_blocks(new_content: str, existing_content: str) -> str:

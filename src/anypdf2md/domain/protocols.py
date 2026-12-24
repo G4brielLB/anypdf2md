@@ -136,3 +136,17 @@ class ArticleWriter(Protocol):
         html_content: str | None = None,
         output_root: Path | None = None,
     ) -> ConversionResult: ...
+
+
+@runtime_checkable
+class NoteValidator(Protocol):
+    """Inspects the rendered note before it is written."""
+
+    def validate(self, note_markdown: str) -> list[QualityIssue]: ...
+
+
+@runtime_checkable
+class ReportRenderer(Protocol):
+    """Renders the conversion report of a finished article."""
+
+    def render(self, result: ConversionResult) -> str: ...

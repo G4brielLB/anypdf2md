@@ -19,6 +19,7 @@ from anypdf2md.llm import (
     SelectiveVisionLlmReviewer,
     extract_json_object,
 )
+from anypdf2md.quality import PageReviewPolicy
 
 
 def test_privacy_guard_blocks_remote_llm_host_by_default() -> None:
@@ -121,8 +122,8 @@ def test_select_pages_for_review_skips_clean_prose_pages() -> None:
         ),
     ]
 
-    selected = SelectiveVisionLlmReviewer.select_pages_for_review(doc, issues)
-    assert [p.page_number for p in selected] == [2, 4, 5, 6]
+    flagged = PageReviewPolicy().flagged_pages(doc, issues)
+    assert [page.page_number for page, _reasons in flagged] == [2, 4, 5, 6]
 
 
 def test_surgical_edit_guardrail_blocks_rewriting_and_mass_deletion() -> None:

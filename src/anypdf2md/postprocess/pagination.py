@@ -8,9 +8,9 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Document, Page
+from anypdf2md.text_patterns import MATH_RE
 
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]{3,}")
-_MATH_RE = re.compile(r"\$\$[\s\S]+?\$\$|(?<!\$)\$[^$\n]+\$(?!\$)")
 _TABLE_HINT_RE = re.compile(r"<table\b|^\|[-:\s|]+\|$", re.IGNORECASE | re.MULTILINE)
 _FIGURE_HINT_RE = re.compile(r"!\[[^\]]*\]\(figures/[^)]+\)")
 
@@ -139,7 +139,7 @@ class PageAlignmentPostProcessor:
         page.char_count = len(md)
         page.has_tables = bool(_TABLE_HINT_RE.search(md))
         page.has_figures = bool(_FIGURE_HINT_RE.search(md))
-        page.has_equations = bool(_MATH_RE.search(md))
+        page.has_equations = bool(MATH_RE.search(md))
         if page.char_count < 80:
             page.confidence = min(page.confidence, 0.35)
 

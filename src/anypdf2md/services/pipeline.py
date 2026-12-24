@@ -14,11 +14,11 @@ from anypdf2md.domain.protocols import (
     LlmReviewer,
     MetadataExtractor,
     NoteRenderer,
+    NoteValidator,
     PdfBackend,
     PostProcessor,
     QualityChecker,
 )
-from anypdf2md.quality.frontmatter import validate_rendered_frontmatter
 
 
 class ConversionPipeline:
@@ -35,6 +35,7 @@ class ConversionPipeline:
         post_processors: Sequence[PostProcessor] = (),
         metadata_extractors: Sequence[MetadataExtractor] = (),
         quality_checkers: Sequence[QualityChecker] = (),
+        note_validator: NoteValidator | None = None,
         llm_reviewer: LlmReviewer | None = None,
         html_renderer: HtmlRenderer | None = None,
         default_output_root: Path | None = None,
@@ -47,6 +48,7 @@ class ConversionPipeline:
         self._post_processors = list(post_processors)
         self._metadata_extractors = list(metadata_extractors)
         self._quality_checkers = list(quality_checkers)
+        self._note_validator = note_validator
         self._llm_reviewer = llm_reviewer
         self._html_renderer = html_renderer
         self._default_output_root = default_output_root
@@ -116,7 +118,8 @@ class ConversionPipeline:
             reviewed_by_llm=reviewed_by_llm,
             existing_note_content=existing_note_content,
         )
-        issues.extend(validate_rendered_frontmatter(note_markdown))
+        if self._note_validator is not None:
+            issues.extend(self._note_validator.validate(note_markdown))
 
         html_content: str | None = None
         if export_html and self._html_renderer is not None:

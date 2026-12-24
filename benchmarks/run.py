@@ -6,7 +6,9 @@ Usage: uv run python benchmarks/run.py [work_dir]
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -17,6 +19,8 @@ from pathlib import Path
 import pypdfium2 as pdfium
 
 ROOT = Path(__file__).resolve().parents[1]
+TIMEOUT_SECONDS = 300
+MAX_ATTEMPTS = 3
 PYMUPDF4LLM = "pymupdf4llm==2.3"
 PYMUPDF_CODE = (
     "import sys, pathlib, pymupdf4llm;"
@@ -61,6 +65,21 @@ def rasterize(source: Path, dest: Path, dpi: int) -> None:
     pages[0].save(dest, save_all=True, append_images=pages[1:], resolution=dpi)
 
 
+def run_tool(command: list[str], log: Path) -> int | None:
+    """Run one tool and return its exit code, or None when it had to be killed for hanging."""
+    with log.open("w", encoding="utf-8") as stream:
+        # Own process group, so workers started by the tool are killed with it.
+        proc = subprocess.Popen(
+            command, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True
+        )
+        try:
+            return proc.wait(timeout=TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return None
+
+
 def main() -> None:
     work = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "benchmark-results").resolve()
     papers = work / "papers"
@@ -86,18 +105,24 @@ def main() -> None:
             if key in timings:
                 continue
             out = work / "outputs" / name / tool
-            shutil.rmtree(out, ignore_errors=True)
-            out.mkdir(parents=True)
-            start = time.perf_counter()
-            proc = subprocess.run(
-                commands(str(pdf), str(out))[tool], capture_output=True, text=True, check=False
-            )
-            elapsed = time.perf_counter() - start
-            (out / "log.txt").write_text(proc.stdout + proc.stderr, encoding="utf-8")
+            hangs = 0
+            while True:
+                shutil.rmtree(out, ignore_errors=True)
+                out.mkdir(parents=True)
+                start = time.perf_counter()
+                code = run_tool(commands(str(pdf), str(out))[tool], out / "log.txt")
+                elapsed = time.perf_counter() - start
+                if code is not None:
+                    break
+                hangs += 1
+                print(key, f"hung for {TIMEOUT_SECONDS} s (attempt {hangs})", flush=True)
+                if hangs == MAX_ATTEMPTS:
+                    break
             timings[key] = {
                 "seconds": round(elapsed, 1),
-                "ok": proc.returncode == 0,
+                "ok": code == 0,
                 "pages": len(pdfium.PdfDocument(pdf)),
+                "hangs": hangs,
             }
             timings_path.write_text(json.dumps(timings, indent=2))
             print(key, timings[key], flush=True)

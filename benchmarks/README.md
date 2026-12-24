@@ -30,6 +30,7 @@ anypdf2md 0.1.0, MinerU 4.4.6, Marker 2.2.1, Docling 2.159.1, PyMuPDF4LLM 2.3. M
 - Five papers, all about machine learning and all created from LaTeX. Results may differ in other fields and layouts.
 - The scan is synthetic: a clean 200 dpi image, without skew or stains.
 - One timing run per PDF.
+- Two runs hung while preparing these results: Docling once on 2401.04088v1, and MinerU once on 2312.00752v2 (called by `anypdf2md`). Both worked when repeated, and the times shown are from the repeated runs. The script now stops a run after 5 minutes, tries up to 3 times, and records the hangs in `results.json`.
 - The scoring script was written by the author of `anypdf2md`. Corrections are welcome.
 
 ## Results by paper
@@ -38,12 +39,12 @@ Each cell shows text / table rows / equations, as percentages, then seconds. `-`
 
 | Paper | pymupdf4llm | docling | marker | mineru | anypdf2md |
 |---|---|---|---|---|---|
-| 2310.06825v1 | 100 / 100 / -, 3s | 100 / 100 / -, 11s | 100 / 100 / -, 6s | 100 / 94 / -, 19s | 100 / 94 / -, 19s |
-| 2501.17887v1 | 100 / 100 / -, 2s | 100 / 100 / -, 8s | 100 / 100 / -, 5s | 100 / 100 / -, 13s | 100 / 100 / -, 12s |
-| 2401.04088v1 | 99 / 100 / 0, 3s | 100 / 100 / 0, 13s | 99 / 100 / 67, 8s | 100 / 100 / 100, 29s | 100 / 100 / 100, 25s |
-| 2305.14314v1 | 97 / 93 / 0, 4s | 100 / 99 / 0, 18s | 99 / 98 / 67, 15s | 100 / 100 / 100, 41s | 100 / 100 / 100, 35s |
-| 2312.00752v2 | 100 / 91 / 0, 5s | 100 / 92 / 0, 19s | 100 / 96 / 29, 22s | 100 / 98 / 100, 58s | 100 / 98 / 100, 55s |
-| 2310.06825v1-scan | 0 / 0 / -, 2s | 98 / 100 / -, 20s | 100 / 100 / -, 7s | 100 / 100 / -, 77s | 100 / 100 / -, 69s |
+| 2310.06825v1 | 100 / 100 / -, 4s | 100 / 100 / -, 9s | 100 / 100 / -, 6s | 100 / 94 / -, 11s | 100 / 94 / -, 12s |
+| 2501.17887v1 | 100 / 100 / -, 1s | 100 / 100 / -, 6s | 100 / 100 / -, 4s | 100 / 100 / -, 8s | 100 / 100 / -, 9s |
+| 2401.04088v1 | 99 / 100 / 0, 3s | 100 / 100 / 0, 13s | 99 / 100 / 67, 8s | 100 / 100 / 100, 26s | 100 / 100 / 100, 22s |
+| 2305.14314v1 | 97 / 93 / 0, 4s | 100 / 99 / 0, 19s | 99 / 98 / 67, 15s | 100 / 100 / 100, 36s | 100 / 100 / 100, 34s |
+| 2312.00752v2 | 100 / 91 / 0, 5s | 100 / 92 / 0, 20s | 100 / 96 / 29, 22s | 100 / 98 / 100, 66s | 100 / 98 / 100, 62s |
+| 2310.06825v1-scan | 0 / 0 / -, 1s | 98 / 100 / -, 15s | 100 / 100 / -, 6s | 100 / 100 / -, 69s | 100 / 100 / -, 69s |
 
 ## Papers
 

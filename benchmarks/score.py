@@ -26,7 +26,7 @@ from bs4 import BeautifulSoup, Tag
 
 ROOT = Path(__file__).resolve().parents[1]
 CHUNK = 40
-TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+TAG = re.compile(r"<!--.*?-->|</?[A-Za-z][^<>]*>")
 DATA_URI = re.compile(r"data:image/[^)\"']+")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 MATH_BLOCK = re.compile(r"\$\$(.+?)\$\$|\\\[(.+?)\\\]|\$([^$\n]+)\$", re.DOTALL)
@@ -182,6 +182,7 @@ def main() -> None:
                 "tokens_raw": len(encoder.encode(markdown, disallowed_special=())),
                 "seconds": timing["seconds"],
                 "pages": timing["pages"],
+                "hangs": timing.get("hangs", 0),
             }
             results[f"{name}/{tool_dir.name}"] = {**metrics, **row}
             shown = {k: pct(v) for k, v in metrics.items()} | row

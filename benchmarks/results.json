@@ -20,10 +20,11 @@
       0,
       0
     ],
-    "tokens": 7895,
-    "tokens_raw": 7895,
-    "seconds": 18.7,
-    "pages": 9
+    "tokens": 7949,
+    "tokens_raw": 7949,
+    "seconds": 11.5,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1/docling": {
     "text": [
@@ -48,8 +49,9 @@
     ],
     "tokens": 6919,
     "tokens_raw": 6919,
-    "seconds": 10.8,
-    "pages": 9
+    "seconds": 9.0,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1/marker": {
     "text": [
@@ -74,8 +76,9 @@
     ],
     "tokens": 8240,
     "tokens_raw": 8240,
-    "seconds": 6.3,
-    "pages": 9
+    "seconds": 6.0,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1/mineru": {
     "text": [
@@ -100,8 +103,9 @@
     ],
     "tokens": 7316,
     "tokens_raw": 346269,
-    "seconds": 19.2,
-    "pages": 9
+    "seconds": 11.3,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1/pymupdf4llm": {
     "text": [
@@ -126,8 +130,9 @@
     ],
     "tokens": 7227,
     "tokens_raw": 7227,
-    "seconds": 3.3,
-    "pages": 9
+    "seconds": 3.6,
+    "pages": 9,
+    "hangs": 0
   },
   "2501.17887v1/anypdf2md": {
     "text": [
@@ -150,10 +155,11 @@
       0,
       0
     ],
-    "tokens": 9188,
-    "tokens_raw": 9188,
-    "seconds": 12.2,
-    "pages": 8
+    "tokens": 9236,
+    "tokens_raw": 9236,
+    "seconds": 8.6,
+    "pages": 8,
+    "hangs": 0
   },
   "2501.17887v1/docling": {
     "text": [
@@ -178,8 +184,9 @@
     ],
     "tokens": 8371,
     "tokens_raw": 8371,
-    "seconds": 8.3,
-    "pages": 8
+    "seconds": 5.5,
+    "pages": 8,
+    "hangs": 0
   },
   "2501.17887v1/marker": {
     "text": [
@@ -204,8 +211,9 @@
     ],
     "tokens": 8790,
     "tokens_raw": 8790,
-    "seconds": 5.0,
-    "pages": 8
+    "seconds": 3.9,
+    "pages": 8,
+    "hangs": 0
   },
   "2501.17887v1/mineru": {
     "text": [
@@ -230,8 +238,9 @@
     ],
     "tokens": 8580,
     "tokens_raw": 263034,
-    "seconds": 13.4,
-    "pages": 8
+    "seconds": 8.3,
+    "pages": 8,
+    "hangs": 0
   },
   "2501.17887v1/pymupdf4llm": {
     "text": [
@@ -256,8 +265,9 @@
     ],
     "tokens": 9265,
     "tokens_raw": 9265,
-    "seconds": 1.6,
-    "pages": 8
+    "seconds": 1.3,
+    "pages": 8,
+    "hangs": 0
   },
   "2401.04088v1/anypdf2md": {
     "text": [
@@ -280,10 +290,11 @@
       3,
       3
     ],
-    "tokens": 10776,
-    "tokens_raw": 10776,
-    "seconds": 24.8,
-    "pages": 13
+    "tokens": 10854,
+    "tokens_raw": 10854,
+    "seconds": 22.2,
+    "pages": 13,
+    "hangs": 0
   },
   "2401.04088v1/docling": {
     "text": [
@@ -308,8 +319,9 @@
     ],
     "tokens": 9842,
     "tokens_raw": 9842,
-    "seconds": 13.0,
-    "pages": 13
+    "seconds": 13.4,
+    "pages": 13,
+    "hangs": 0
   },
   "2401.04088v1/marker": {
     "text": [
@@ -334,8 +346,9 @@
     ],
     "tokens": 12264,
     "tokens_raw": 12264,
-    "seconds": 8.2,
-    "pages": 13
+    "seconds": 7.6,
+    "pages": 13,
+    "hangs": 0
   },
   "2401.04088v1/mineru": {
     "text": [
@@ -360,8 +373,9 @@
     ],
     "tokens": 9903,
     "tokens_raw": 1037286,
-    "seconds": 28.8,
-    "pages": 13
+    "seconds": 25.5,
+    "pages": 13,
+    "hangs": 0
   },
   "2401.04088v1/pymupdf4llm": {
     "text": [
@@ -386,8 +400,9 @@
     ],
     "tokens": 10157,
     "tokens_raw": 10157,
-    "seconds": 3.0,
-    "pages": 13
+    "seconds": 2.9,
+    "pages": 13,
+    "hangs": 0
   },
   "2305.14314v1/anypdf2md": {
     "text": [
@@ -410,10 +425,11 @@
       6,
       6
     ],
-    "tokens": 26231,
-    "tokens_raw": 26231,
-    "seconds": 34.7,
-    "pages": 26
+    "tokens": 26387,
+    "tokens_raw": 26387,
+    "seconds": 33.7,
+    "pages": 26,
+    "hangs": 0
   },
   "2305.14314v1/docling": {
     "text": [
@@ -438,8 +454,9 @@
     ],
     "tokens": 24921,
     "tokens_raw": 24921,
-    "seconds": 18.0,
-    "pages": 26
+    "seconds": 19.0,
+    "pages": 26,
+    "hangs": 0
   },
   "2305.14314v1/marker": {
     "text": [
@@ -465,7 +482,8 @@
     "tokens": 26709,
     "tokens_raw": 26709,
     "seconds": 14.7,
-    "pages": 26
+    "pages": 26,
+    "hangs": 0
   },
   "2305.14314v1/mineru": {
     "text": [
@@ -490,8 +508,9 @@
     ],
     "tokens": 25548,
     "tokens_raw": 251017,
-    "seconds": 41.2,
-    "pages": 26
+    "seconds": 35.6,
+    "pages": 26,
+    "hangs": 0
   },
   "2305.14314v1/pymupdf4llm": {
     "text": [
@@ -516,8 +535,9 @@
     ],
     "tokens": 25788,
     "tokens_raw": 25788,
-    "seconds": 3.6,
-    "pages": 26
+    "seconds": 4.4,
+    "pages": 26,
+    "hangs": 0
   },
   "2312.00752v2/anypdf2md": {
     "text": [
@@ -540,10 +560,11 @@
       17,
       17
     ],
-    "tokens": 39043,
-    "tokens_raw": 39043,
-    "seconds": 54.9,
-    "pages": 36
+    "tokens": 39226,
+    "tokens_raw": 39226,
+    "seconds": 61.6,
+    "pages": 36,
+    "hangs": 0
   },
   "2312.00752v2/docling": {
     "text": [
@@ -568,8 +589,9 @@
     ],
     "tokens": 37659,
     "tokens_raw": 37659,
-    "seconds": 19.3,
-    "pages": 36
+    "seconds": 20.1,
+    "pages": 36,
+    "hangs": 0
   },
   "2312.00752v2/marker": {
     "text": [
@@ -594,8 +616,9 @@
     ],
     "tokens": 40700,
     "tokens_raw": 40700,
-    "seconds": 22.1,
-    "pages": 36
+    "seconds": 22.5,
+    "pages": 36,
+    "hangs": 0
   },
   "2312.00752v2/mineru": {
     "text": [
@@ -620,8 +643,9 @@
     ],
     "tokens": 38157,
     "tokens_raw": 501406,
-    "seconds": 58.5,
-    "pages": 36
+    "seconds": 66.1,
+    "pages": 36,
+    "hangs": 0
   },
   "2312.00752v2/pymupdf4llm": {
     "text": [
@@ -646,8 +670,9 @@
     ],
     "tokens": 40786,
     "tokens_raw": 40786,
-    "seconds": 4.9,
-    "pages": 36
+    "seconds": 4.8,
+    "pages": 36,
+    "hangs": 0
   },
   "2310.06825v1-scan/anypdf2md": {
     "text": [
@@ -670,10 +695,11 @@
       0,
       0
     ],
-    "tokens": 7721,
-    "tokens_raw": 7721,
-    "seconds": 68.7,
-    "pages": 9
+    "tokens": 7775,
+    "tokens_raw": 7775,
+    "seconds": 68.6,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1-scan/docling": {
     "text": [
@@ -698,8 +724,9 @@
     ],
     "tokens": 6913,
     "tokens_raw": 6913,
-    "seconds": 19.6,
-    "pages": 9
+    "seconds": 15.3,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1-scan/marker": {
     "text": [
@@ -724,8 +751,9 @@
     ],
     "tokens": 7925,
     "tokens_raw": 7925,
-    "seconds": 7.1,
-    "pages": 9
+    "seconds": 5.8,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1-scan/mineru": {
     "text": [
@@ -750,8 +778,9 @@
     ],
     "tokens": 7186,
     "tokens_raw": 350940,
-    "seconds": 76.9,
-    "pages": 9
+    "seconds": 68.7,
+    "pages": 9,
+    "hangs": 0
   },
   "2310.06825v1-scan/pymupdf4llm": {
     "text": [
@@ -776,7 +805,8 @@
     ],
     "tokens": 0,
     "tokens_raw": 0,
-    "seconds": 1.6,
-    "pages": 9
+    "seconds": 0.8,
+    "pages": 9,
+    "hangs": 0
   }
 }

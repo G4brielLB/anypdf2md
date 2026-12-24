@@ -11,7 +11,7 @@
 | Type of PDF | Status |
 |---|---|
 | Scientific papers (one or two columns, digital or scanned) | Main focus |
-| Theses, technical reports, and books | Should work, but not systematically tested. Citation keys, DOI lookup, and some quality warnings assume a paper |
+| Theses, technical reports, and books | Use `--type general`. Should work, but not systematically tested |
 | Engineering projects and technical drawings | Experimental: text is extracted, but drawings usually become images |
 
 ## Benchmark
@@ -20,9 +20,9 @@ Five open-access papers (92 pages) scored against the official arXiv HTML, plus 
 
 | Tool | Text found | Table rows | Equations | Scanned text | Seconds per page |
 |---|---:|---:|---:|---:|---:|
-| **anypdf2md** (MinerU backend) | 99.8% | 98.9% | **100%** | 100% | 1.6 |
-| MinerU alone | 99.8% | 98.9% | **100%** | 100% | 1.8 |
-| Docling | 99.8% | 96.3% | 0% | 97.9% | 0.8 |
+| **anypdf2md** (MinerU backend) | 99.8% | 98.9% | **100%** | 100% | 1.5 |
+| MinerU alone | 99.8% | 98.9% | **100%** | 100% | 1.6 |
+| Docling | 99.8% | 96.3% | 0% | 97.9% | 0.7 |
 | Marker | 99.4% | 97.8% | 42% | 100% | 0.6 |
 | PyMuPDF4LLM | 99.0% | 93.3% | 0% | 0% | **0.2** |
 
@@ -51,6 +51,18 @@ anypdf2md convert paper.pdf --output ./papers --html
 
 To use the Docling backend instead, install with `uv tool install --python 3.12 ".[docling]"` and pass `--backend docling`.
 
+Convert many files at once. A PDF that fails does not stop the others:
+
+```bash
+anypdf2md convert a.pdf b.pdf ./folder --recursive --output ./papers
+```
+
+For documents that are not papers, use `--type general`. Folders are named after the file, DOI lookup is skipped, and paper-only warnings are turned off:
+
+```bash
+anypdf2md convert report.pdf --type general
+```
+
 Each PDF becomes a folder:
 
 ```text
@@ -67,6 +79,8 @@ papers/<citekey>/
 
 Any agent that can run a command can convert a PDF and read the result.
 
+- **`--json`** prints one JSON object with the status, title, and file paths of every PDF. Progress goes to stderr, and the exit code is 1 if any PDF fails.
+- **Page markers** such as `<!-- page: 3 -->` show where each PDF page starts, so the agent can cite it. They come from the backend's own page data, not from an estimate. A paragraph that crosses pages stays on the page where it begins. Turn them off with `--no-page-markers`.
 - **Markdown** is the best choice for the context window.
 - **HTML** keeps the full table structure, without scripts or remote images.
 - **`meta.json`** gives structured metadata.
@@ -115,7 +129,7 @@ Useful commands:
 
 | Command | Purpose |
 |---|---|
-| `anypdf2md convert <pdf>` | Convert one PDF. See `--help` for all options |
+| `anypdf2md convert <pdfs or folders>` | Convert one or many PDFs. See `--help` for all options |
 | `anypdf2md ui` | Open the local web interface |
 | `anypdf2md backends` | Show which backends are installed |
 | `anypdf2md compare <pdfs> -b mineru,docling` | Compare backends on your own files |
@@ -129,7 +143,7 @@ Useful commands:
 
 ## Contributing
 
-Pull requests are welcome. Start with [CONTRIBUTING.md](https://github.com/G4brielLB/anypdf2md/blob/main/CONTRIBUTING.md) and the [architecture guide](https://github.com/G4brielLB/anypdf2md/blob/main/docs/ARCHITECTURE.md). Report vulnerabilities as described in [SECURITY.md](https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md).
+Pull requests are welcome. You can also publish a backend, cleanup step, or quality checker as a separate package, without changing this repository. Start with [CONTRIBUTING.md](https://github.com/G4brielLB/anypdf2md/blob/main/CONTRIBUTING.md) and the [architecture guide](https://github.com/G4brielLB/anypdf2md/blob/main/docs/ARCHITECTURE.md). Report vulnerabilities as described in [SECURITY.md](https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md).
 
 ## License
 

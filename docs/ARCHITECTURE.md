@@ -12,7 +12,7 @@ flowchart LR
     B --> PP["PostProcessors<br/>Noise -> Structure -> Media -> Pagination"]
     PP --> ME["MetadataExtractors<br/>Local -> CrossRef DOI (opt-in)"]
     ME --> QC["QualityCheckers<br/>Order / Tables / Figures / Refs / YAML"]
-    QC --> LLM["Optional LlmReviewer (--review)<br/>LM Studio Vision (flagged pages only)"]
+    QC --> LLM["Optional LlmReviewer (--review)<br/>OpenAI-compatible vision API (flagged pages only)"]
     LLM --> CK["CitekeyGenerator + CitekeyResolver<br/>Better BibTeX pattern, collision-safe"]
     CK --> NR["NoteRenderer + Optional HtmlRenderer"]
     NR --> AW["ArticleWriter<br/>md, optional html, figures/, compressed pdf, meta.json, report"]
@@ -27,12 +27,13 @@ flowchart LR
   - `src/anypdf2md/postprocess/`: focused document cleaners (`AcademicNoisePostProcessor`, `AcademicStructurePostProcessor`, `FigureAndTablePostProcessor`, `PageAlignmentPostProcessor`).
   - `src/anypdf2md/metadata/`: local heuristics (`LocalAcademicMetadataExtractor`) separated from optional DOI lookup (`CrossRefDoiMetadataExtractor`).
   - `src/anypdf2md/quality/`: independent checkers (`ReadingOrderChecker`, `TableQualityChecker`, `FigureCaptionChecker`, `ReferencesChecker`, `FrontmatterQualityChecker`).
-  - `src/anypdf2md/llm/`: privacy-guarded client (`LocalOpenAIClient`), page PNG renderer (`PdfPageImageRenderer`), and selective surgical auditor (`LocalVisionLlmReviewer`).
+  - `src/anypdf2md/llm/`: privacy-guarded client (`OpenAICompatibleClient`), page PNG renderer (`PdfPageImageRenderer`), and selective surgical auditor (`SelectiveVisionLlmReviewer`).
   - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `FilesystemCitekeyResolver`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `ConversionPipeline`, and `build_pipeline` (`factory.py`).
   - `src/anypdf2md/ui/`: local-only stdlib HTTP server (`server.py`) and drag-and-drop web UI (`index.html`) strictly bound to `127.0.0.1`, reusing `build_pipeline` directly.
   - `scripts/create_macos_app.py`: builds a clickable macOS `AnyPDF2MD.app` launcher bundle with a generated `.icns` icon.
 - **Open/Closed (OCP)**:
   - Register new backends in `BackendRegistry` without modifying `ConversionPipeline`.
+  - Add a `ModelDiscovery` (`llm/discovery.py`) to support another local server's native model API.
   - Append new `PostProcessor`, `MetadataExtractor`, or `QualityChecker` implementations directly into the pipeline tuples.
 - **Liskov Substitution (LSP)**:
   - Every `PdfBackend` honors `domain.protocols.PdfBackend` and returns a consistent `Document`.
@@ -44,8 +45,8 @@ flowchart LR
 
 ## Privacy Guarantees
 
-1. **Zero PDF content egress**: PDFs, text, and rendered page images never leave the machine.
-2. **Local LLM guard**: `LocalOpenAIClient.ensure_privacy()` refuses any non-local endpoint (`localhost`, `127.0.0.1`, `::1`) unless `llm.allow_remote_host = true` is explicitly configured.
+1. **No PDF content egress by default**: PDFs, text, and rendered page images only leave the machine if the user opts in to an external LLM API.
+2. **Local LLM guard**: `OpenAICompatibleClient.ensure_privacy()` refuses any non-local endpoint (`localhost`, `127.0.0.1`, `::1`) unless `llm.allow_remote_host = true` is explicitly configured. External APIs also require an explicit model, HTTPS when a key is set, and are recorded in the conversion report.
 3. **DOI-only optional lookup**: `CrossRefDoiMetadataExtractor` transmits only the URL-encoded DOI string and degrades gracefully when offline.
 4. **No proxy for local LLM traffic**: requests to local endpoints bypass `http_proxy` and system proxy settings.
 

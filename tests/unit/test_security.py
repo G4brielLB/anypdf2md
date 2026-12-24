@@ -17,7 +17,7 @@ import pytest
 from anypdf2md.backends.common import collect_and_rewrite_figures
 from anypdf2md.config.settings import LlmConfig
 from anypdf2md.domain.models import Document, Metadata
-from anypdf2md.llm import LlmConnectionError, LocalOpenAIClient
+from anypdf2md.llm import LlmConnectionError, OpenAICompatibleClient
 from anypdf2md.services.html_renderer import JinjaHtmlRenderer
 from anypdf2md.services.html_sanitizer import sanitize_article_html
 from anypdf2md.ui import server as ui_server
@@ -75,7 +75,9 @@ def test_local_llm_request_never_goes_through_system_proxy(
     monkeypatch.delenv("no_proxy", raising=False)
     monkeypatch.delenv("NO_PROXY", raising=False)
 
-    client = LocalOpenAIClient(LlmConfig(base_url=f"http://localhost:{llm_port}/v1", model="m"))
+    client = OpenAICompatibleClient(
+        LlmConfig(base_url=f"http://localhost:{llm_port}/v1", model="m")
+    )
     assert client.chat_vision(system_prompt="s", user_text="paper text") == "ok"
     assert llm_hits == ["/v1/chat/completions"]
     assert proxy_hits == []
@@ -83,7 +85,7 @@ def test_local_llm_request_never_goes_through_system_proxy(
 
 def test_invalid_json_from_llm_is_a_recoverable_error(make_http_server: Any) -> None:
     port, _ = make_http_server(b"<html>not json</html>")
-    client = LocalOpenAIClient(LlmConfig(base_url=f"http://127.0.0.1:{port}/v1", model="m"))
+    client = OpenAICompatibleClient(LlmConfig(base_url=f"http://127.0.0.1:{port}/v1", model="m"))
     with pytest.raises(LlmConnectionError):
         client.chat_vision(system_prompt="s", user_text="t")
 

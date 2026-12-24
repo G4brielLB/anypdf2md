@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from anypdf2md.backends.registry import create_default_registry
 from anypdf2md.config.settings import AppConfig, NoteMode
-from anypdf2md.llm import LocalVisionLlmReviewer
+from anypdf2md.llm import OpenAICompatibleClient, SelectiveVisionLlmReviewer
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
 from anypdf2md.postprocess import (
     AcademicNoisePostProcessor,
@@ -38,6 +38,10 @@ def build_pipeline(
     on_progress: Callable[[str], None] | None = None,
 ) -> ConversionPipeline:
     """Assemble a fully wired ConversionPipeline honoring AppConfig and note mode."""
+    if config.llm.enabled:
+        # Fail before a long conversion, not after it
+        OpenAICompatibleClient(config.llm).validate_config()
+
     resolved_mode = mode or config.conversion.default_mode
     registry = create_default_registry()
     preferred = backend_override or config.conversion.backend
@@ -77,7 +81,7 @@ def build_pipeline(
             ReferencesChecker(),
             FrontmatterQualityChecker(),
         ),
-        llm_reviewer=LocalVisionLlmReviewer(
+        llm_reviewer=SelectiveVisionLlmReviewer(
             config.llm,
             on_progress=on_progress,
         ),

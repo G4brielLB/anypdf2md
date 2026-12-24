@@ -1,19 +1,21 @@
-"""Optional local-only LLM vision reviewer via LM Studio (OpenAI-compatible API)."""
+"""Optional LLM vision reviewer for any OpenAI-compatible server (local by default)."""
 
 from anypdf2md.llm.client import (
     LlmConnectionError,
-    LocalOpenAIClient,
+    OpenAICompatibleClient,
     PrivacyViolationError,
     extract_json_object,
 )
+from anypdf2md.llm.discovery import ModelInfo
 from anypdf2md.llm.page_renderer import PdfPageImageRenderer
-from anypdf2md.llm.reviewer import LocalVisionLlmReviewer
+from anypdf2md.llm.reviewer import SelectiveVisionLlmReviewer
 
 __all__ = [
     "LlmConnectionError",
-    "LocalOpenAIClient",
-    "LocalVisionLlmReviewer",
+    "ModelInfo",
+    "OpenAICompatibleClient",
     "PdfPageImageRenderer",
     "PrivacyViolationError",
+    "SelectiveVisionLlmReviewer",
     "extract_json_object",
 ]

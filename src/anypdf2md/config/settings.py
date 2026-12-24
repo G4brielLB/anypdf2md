@@ -105,10 +105,11 @@ class NoteConfig(BaseModel):
 
 
 class LlmConfig(BaseModel):
-    """Local OpenAI-compatible LLM reviewer settings (privacy-first)."""
+    """OpenAI-compatible LLM reviewer settings (local by default)."""
 
     enabled: bool = False
     base_url: str = "http://localhost:1234/v1"
+    api_key_env: str = "ANYPDF2MD_LLM_API_KEY"
     model: str = ""
     preferred_models: list[str] = Field(default_factory=list)
     allow_remote_host: bool = False

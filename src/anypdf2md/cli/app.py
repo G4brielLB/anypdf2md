@@ -15,7 +15,7 @@ from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction, load_confi
 from anypdf2md.domain.models import IssueSeverity
 from anypdf2md.llm import (
     LlmConnectionError,
-    LocalOpenAIClient,
+    OpenAICompatibleClient,
     PrivacyViolationError,
 )
 from anypdf2md.services.factory import build_pipeline
@@ -28,7 +28,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="Inspect active configuration.")
-llm_app = typer.Typer(help="Check and test the local LM Studio connection.")
+llm_app = typer.Typer(help="Check and test the LLM server connection.")
 app.add_typer(config_app, name="config")
 app.add_typer(llm_app, name="llm")
 
@@ -105,12 +105,12 @@ def convert(
         bool | None,
         typer.Option(
             "--review/--no-review",
-            help="Run optional local vision LLM review (LM Studio) on flagged pages.",
+            help="Run optional vision LLM review on flagged pages (LM Studio, Ollama, ...).",
         ),
     ] = None,
     llm_model: Annotated[
         str | None,
-        typer.Option("--llm-model", help="Override LM Studio model id (empty = auto-detect)."),
+        typer.Option("--llm-model", help="Override LLM model id (empty = auto-detect)."),
     ] = None,
     leitura: Annotated[
         bool | None,
@@ -324,20 +324,21 @@ def llm_check(
         typer.Option("--config", "-c", help="Path to TOML configuration file."),
     ] = None,
 ) -> None:
-    """Verify local LM Studio connectivity, privacy guard, and auto-detected model."""
+    """Verify LLM server connectivity, privacy guard, and selected model."""
     cfg = load_config(config_file)
-    client = LocalOpenAIClient(cfg.llm)
+    client = OpenAICompatibleClient(cfg.llm)
     try:
         client.ensure_privacy()
-        v0_models = client.list_lmstudio_models()
-        models = client.list_models()
+        models = client.discover_models()
         active = client.resolve_model()
     except (PrivacyViolationError, LlmConnectionError) as exc:
-        console.print(f"[red]LM Studio check failed:[/red] {exc}")
+        console.print(f"[red]LLM check failed:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
-    loaded = [m["id"] for m in v0_models if m.get("state") == "loaded"]
-    console.print(f"[green]LM Studio reachable[/green] at {cfg.llm.base_url}")
-    console.print(f"  loaded in RAM:  {', '.join(loaded) if loaded else '(none — JIT load)'}")
+    loaded = [m.id for m in models if m.loaded]
+    console.print(f"[green]LLM server reachable[/green] at {cfg.llm.base_url}")
+    if client.is_remote:
+        console.print("  [yellow]external API: --review sends flagged pages to it[/yellow]")
+    console.print(f"  loaded in RAM:  {', '.join(loaded) if loaded else '(none or unknown)'}")
     console.print(f"  available:      {len(models)} model(s)")
     console.print(f"  selected model: [bold]{active}[/bold]")

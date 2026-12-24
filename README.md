@@ -2,9 +2,9 @@
 
 Conversor **100% local** de artigos científicos em PDF para Markdown de alta qualidade (e opcionalmente HTML5 semântico), pronto tanto para organização de **fundamentação teórica** quanto para vaults do **Obsidian** (compatível com **Dataview** e **Better BibTeX / Zotero**).
 
-> **Privacidade como requisito inegociável**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina.
+> **Privacidade por padrão**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina, a menos que você autorize explicitamente uma API externa para o `--review`.
 > - A conversão (layout, 2 colunas, tabelas, equações LaTeX, figuras e OCR) roda 100% offline.
-> - A revisão opcional com visão (`--review`) roda exclusivamente em servidor local (`localhost` / `127.0.0.1` via LM Studio), com guarda explícita no código que bloqueia hosts remotos por padrão.
+> - A revisão opcional com visão (`--review`) usa um servidor local (LM Studio, Ollama ou compatível com OpenAI). O código bloqueia hosts remotos por padrão; só com `allow_remote_host = true` as páginas sinalizadas podem ir para uma API externa, com aviso no relatório.
 > - O enriquecimento bibliográfico opcional por DOI (CrossRef) envia **apenas** o identificador DOI e é 100% *fail-safe* (nunca interrompe a conversão se offline ou indisponível).
 
 ---
@@ -21,7 +21,7 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
 - **Artigos diferentes nunca se sobrescrevem**: se dois artigos gerarem o mesmo citekey, o segundo recebe um sufixo (`smith2016deep` → `smith2016deepa`). O mesmo artigo é reconhecido pelo conteúdo do PDF, DOI ou título.
 - **Compressão segura de PDF**: otimiza o PDF com `pypdf` antes de copiar para o destino (só usa a versão comprimida se ficar realmente menor que o original).
 - **Auditoria automática de qualidade**: 5 verificadores independentes geram `conversion-report.md` com avisos por **número de página** e tabela das páginas candidatas ao `--review`.
-- **Revisão visual cirúrgica com LLM local (`--review`)**: envia imagem da página + Markdown **apenas** das páginas sinalizadas (tabelas, figuras, baixa confiança ou issues) para o LM Studio; aplica correções `find`/`replace` cirúrgicas com proteção anti-reescrita e registra cada alteração no relatório.
+- **Revisão visual cirúrgica por LLM (`--review`)**: envia imagem da página + Markdown **apenas** das páginas sinalizadas (tabelas, figuras, baixa confiança ou issues) para o servidor configurado (LM Studio, Ollama ou outro compatível com OpenAI); aplica correções `find`/`replace` cirúrgicas com proteção anti-reescrita e registra cada alteração no relatório.
 - **CLI + Interface Gráfica Local + App clicável no macOS**: use pelo terminal (`anypdf2md`), pela Web UI local com drag-and-drop (`anypdf2md ui`) ou dando duplo clique no ícone `AnyPDF2MD.app`.
 
 ---
@@ -84,7 +84,7 @@ export_html = false             # true para sempre gerar <citekey>.html
 
 [llm]
 base_url = "http://localhost:1234/v1"
-model = ""                      # vazio = autodetecta o VLM carregado em RAM no LM Studio
+model = ""                      # vazio = autodetecta (LM Studio e Ollama)
 reasoning_effort = "none"       # evita thinking longo em modelos como Qwen3.5
 
 [ui]
@@ -119,7 +119,7 @@ Arraste `AnyPDF2MD.app` para o **Dock** ou para `/Applications`. Ao clicar, ele 
 - Drag-and-drop de **1 ou vários PDFs** de uma vez;
 - Switch **"Salvar como Leitura no Obsidian"** (alterna automaticamente entre o template limpo + pasta do projeto e o template completo + vault do Obsidian);
 - Botão **"Escolher pasta…"** abrindo o seletor nativo do Finder;
-- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF (copiar ou não), compressão), status ao vivo do LM Studio, progresso em tempo real e botões rápidos (**Abrir no Finder**, **Ver HTML**, **Relatório**).
+- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF (copiar ou não), compressão), status ao vivo do LLM, progresso em tempo real e botões rápidos (**Abrir no Finder**, **Ver HTML**, **Relatório**).
 
 ---
 
@@ -135,7 +135,7 @@ uv run anypdf2md convert artigo.pdf --leitura
 # Gerar também HTML5 semântico offline (<citekey>.html)
 uv run anypdf2md convert artigo.pdf --html
 
-# Revisão seletiva com LLM local (LM Studio) + HTML + Leitura no Obsidian
+# Revisão seletiva com LLM + HTML + Leitura no Obsidian
 uv run anypdf2md convert artigo.pdf --leitura --review --html
 
 # Usar Docling (mais rápido em PDFs sem equações) e desativar consulta DOI
@@ -146,7 +146,7 @@ uv run anypdf2md compare tests/samples/artigo1.pdf --backends mineru,docling,mar
 
 # Diagnóstico rápido
 uv run anypdf2md backends       # Status de mineru, docling e marker
-uv run anypdf2md llm check      # Testa LM Studio e exibe modelo autodetectado
+uv run anypdf2md llm check      # Testa o servidor LLM e exibe modelo autodetectado
 uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JSON
 ```
 
@@ -158,8 +158,8 @@ uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JS
 | `--output`, `-o <dir>` | `default_output_dir` ou vault | Sobrescreve a pasta de saída. |
 | `--backend`, `-b <nome>` | `mineru` | Escolhe o backend (`mineru`, `docling`, `marker`). |
 | `--html` / `--no-html` | `false` | Exporta também `<citekey>.html` (HTML5 semântico offline). |
-| `--review` / `--no-review` | `false` | Ativa revisão visual cirúrgica via LM Studio apenas nas páginas sinalizadas. |
-| `--llm-model <id>` | `""` (auto) | Força um modelo específico no LM Studio em vez da autodetecção. |
+| `--review` / `--no-review` | `false` | Ativa revisão visual por LLM apenas nas páginas sinalizadas. |
+| `--llm-model <id>` | `""` (auto) | Força um modelo específico em vez da autodetecção. |
 | `--fetch-doi` / `--no-fetch-doi` | `true` | Ativa/desativa enriquecimento fail-safe via CrossRef (envia só o DOI). |
 | `--pdf-action <copy\|symlink\|none>` | `copy` | Define como salvar o PDF original na pasta do artigo (`symlink` só na CLI). |
 | `--no-compress` | compressão ativa | Desativa a compressão `pypdf` antes de copiar o PDF. |
@@ -182,17 +182,36 @@ uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JS
 
 ---
 
-## Revisão Opcional com LM Studio (`--review`)
+## Revisão Opcional por LLM (`--review`)
 
-1. Abra o **LM Studio**, carregue um modelo com visão (ex.: `qwen/qwen3.5-9b`) e inicie o **Local Server** (`http://localhost:1234/v1`).
-2. Confirme a conexão:
-   ```bash
-   uv run anypdf2md llm check
-   ```
-3. Rode com `--review` (ou marque a opção na interface gráfica).
+Funciona com qualquer servidor compatível com a API da OpenAI que aceite imagens. Configure em `[llm]`:
+
+| Servidor | `base_url` | Modelo |
+|---|---|---|
+| LM Studio *(padrão)* | `http://localhost:1234/v1` | autodetectado |
+| Ollama | `http://localhost:11434/v1` | autodetectado |
+| Outro servidor local (vLLM, llama.cpp) | `http://localhost:<porta>/v1` | autodetectado via `/v1/models`, ou defina `model` |
+| API externa | `https://<provedor>/v1` | `model` obrigatório |
+
+Confirme a conexão com `uv run anypdf2md llm check` e rode com `--review` (ou marque a opção na interface).
+
+**API externa:** imagem e texto das páginas sinalizadas, além da primeira página, saem da sua máquina. Por isso ela exige autorização explícita:
+
+```toml
+[llm]
+base_url = "https://<provedor>/v1"
+model = "<modelo-com-visao>"
+allow_remote_host = true
+```
+
+```bash
+export ANYPDF2MD_LLM_API_KEY="..."   # a chave nunca fica no TOML
+```
+
+A chave só é enviada por HTTPS (ou para `localhost`), redirecionamentos são recusados, a interface pede confirmação e o `conversion-report.md` registra o host usado.
 
 **Como o `--review` funciona:**
-- Consulta `/api/v0/models` do LM Studio para autodetectar o modelo VLM carregado em RAM (com fallback para `/v1/models`).
+- Em servidores locais, autodetecta o modelo com visão carregado em RAM (APIs nativas do LM Studio e do Ollama, com fallback para `/v1/models`).
 - Envia imagem da página + Markdown **somente** nas páginas com tabelas, figuras, baixa confiança ou issues (poupando prosa limpa e referências).
 - Usa edições cirúrgicas `find`/`replace` com proteção anti-reescrita (nunca resume nem reescreve o texto dos autores), preenche metadados faltantes e sugere tags temáticas.
 - É *fail-safe* por página (um timeout isolado nunca descarta a conversão do artigo) e registra todas as alterações em `conversion-report.md`.
@@ -223,7 +242,7 @@ Para customizar sem editar o repositório, copie um template e aponte `note_temp
 ## Solução de Problemas Comuns
 
 - **`mineru-kit` não encontrado**: rode `uv tool install --python 3.12 mineru` e verifique se `~/.local/bin` está no seu `PATH`. Depois baixe os pesos locais uma única vez com `mineru-kit models download --tier standard --source huggingface`.
-- **`LM Studio check failed`**: verifique se o servidor local do LM Studio está ligado na porta `1234` (`http://localhost:1234/v1`).
+- **`LLM check failed`**: verifique se o servidor está ligado e se `base_url` está correto, incluindo o `/v1`.
 - **`--review` lento em modelos com raciocínio (ex.: Qwen3.5)**: mantenha `reasoning_effort = "none"` em `[llm]` no `config.toml` (padrão já configurado; reduz em >10x a latência por página).
 - **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente; aguarde ~4–6s por página em Apple Silicon.
 
@@ -241,7 +260,7 @@ src/anypdf2md/
 ├── postprocess/   # Pós-processadores SRP (ruído/marcas d'água, hierarquia/LaTeX, figuras/tabelas, paginação)
 ├── metadata/      # Extratores locais + enriquecimento DOI fail-safe via CrossRef
 ├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
-├── llm/           # Cliente local-only (LM Studio), renderizador PNG e revisor cirúrgico (--review)
+├── llm/           # Cliente compatível com OpenAI, detecção de modelos, renderizador PNG e revisor cirúrgico (--review)
 ├── services/      # Serviços SRP (Citekey, PypdfCompressor, Renderers, Writer, Pipeline, Factory)
 ├── ui/            # Web UI local em 127.0.0.1 com drag-and-drop (stdlib puro, zero dependências extras)
 └── cli/           # CLI Typer + Rich

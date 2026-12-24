@@ -222,7 +222,7 @@
         <h1>anypdf2md</h1>
         <p class="subtitle">Conversor acadêmico PDF → Markdown 100% local</p>
       </div>
-      <div id="lmStatus" class="pill"><span class="dot warn"></span>Verificando LM Studio...</div>
+      <div id="llmStatus" class="pill"><span class="dot warn"></span>Verificando LLM...</div>
     </header>
 
     <div class="card">
@@ -266,7 +266,7 @@
           </select>
         </div>
         <div class="field">
-          <label for="llmModel">Modelo LM Studio (visão)</label>
+          <label for="llmModel">Modelo LLM (visão)</label>
           <select id="llmModel">
             <option value="">Auto (carregado ou preferido)</option>
           </select>
@@ -275,7 +275,7 @@
 
       <div class="checks">
         <label><input id="exportHtml" type="checkbox" /> Exportar HTML (<code>--html</code>)</label>
-        <label><input id="enableReview" type="checkbox" /> Revisão visual LLM local (<code>--review</code>)</label>
+        <label><input id="enableReview" type="checkbox" /> Revisão visual por LLM (<code>--review</code>)</label>
         <label><input id="fetchDoi" type="checkbox" checked /> Buscar metadados via DOI</label>
         <label><input id="compressPdf" type="checkbox" checked /> Comprimir PDF antes de copiar</label>
       </div>
@@ -298,6 +298,7 @@
       files: [],
       defaultOutputDir: "",
       readingOutputDir: "",
+      llm: null,
       activeJobId: null,
       pollTimer: null,
     };
@@ -332,7 +333,8 @@
 
       if (!data.is_macos) $("pickFolderBtn").classList.add("hidden");
 
-      const lm = data.lm_studio;
+      const lm = data.llm;
+      state.llm = lm;
       const modelSelect = $("llmModel");
       modelSelect.innerHTML = "";
       const autoOpt = document.createElement("option");
@@ -346,22 +348,22 @@
         const opt = document.createElement("option");
         opt.value = m.id;
         const badges = [];
-        if (m.state === "loaded") badges.push("carregado");
+        if (m.loaded) badges.push("carregado");
         if (m.type === "vlm") badges.push("visão");
         opt.textContent = badges.length ? `${m.id} (${badges.join(", ")})` : m.id;
         if (data.defaults.llm_model && m.id === data.defaults.llm_model) opt.selected = true;
         modelSelect.appendChild(opt);
       }
 
-      const pill = $("lmStatus");
+      const pill = $("llmStatus");
       if (lm.reachable) {
-        const label = lm.loaded_models.length
-          ? `LM Studio: ${lm.selected_model}`
-          : `LM Studio pronto (JIT: ${lm.selected_model})`;
-        pill.innerHTML = `<span class="dot ok"></span>${escapeHtml(label)}`;
+        const label = lm.is_remote
+          ? `API externa: ${lm.host} (${lm.selected_model})`
+          : `LLM local: ${lm.selected_model}`;
+        pill.innerHTML = `<span class="dot ${lm.is_remote ? "warn" : "ok"}"></span>${escapeHtml(label)}`;
       } else {
-        pill.innerHTML = `<span class="dot warn"></span>LM Studio offline`;
-        pill.title = lm.error || "Inicie o servidor local no LM Studio para usar --review";
+        pill.innerHTML = `<span class="dot warn"></span>LLM indisponível`;
+        pill.title = lm.error || "Inicie o LM Studio, o Ollama ou outro servidor compatível para usar --review";
       }
     }
 
@@ -520,6 +522,8 @@
 
     $("convertBtn").addEventListener("click", async () => {
       if (!state.files.length) return;
+      if ($("enableReview").checked && state.llm && state.llm.is_remote &&
+          !confirm(`A revisão enviará imagem e texto das páginas sinalizadas para ${state.llm.host}, fora desta máquina. Continuar?`)) return;
       if (state.pollTimer) clearTimeout(state.pollTimer);
       $("convertBtn").disabled = true;
 

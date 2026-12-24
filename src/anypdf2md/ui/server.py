@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from anypdf2md.backends.registry import create_default_registry
 from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction, load_config
 from anypdf2md.domain.models import IssueSeverity
-from anypdf2md.llm import LlmConnectionError, LocalOpenAIClient, PrivacyViolationError
+from anypdf2md.llm import LlmConnectionError, OpenAICompatibleClient, PrivacyViolationError
 from anypdf2md.services.factory import build_pipeline
 
 _LOCAL_HOSTNAMES = ("127.0.0.1", "localhost", "[::1]")
@@ -326,39 +326,34 @@ def _collect_status(state: _UiState) -> dict[str, Any]:
         inst = registry.get(name, cfg.conversion)
         backends.append({"name": name, "available": inst.is_available()})
 
-    lm_status: dict[str, Any] = {
+    client = OpenAICompatibleClient(cfg.llm)
+    llm_status: dict[str, Any] = {
         "reachable": False,
-        "base_url": cfg.llm.base_url,
+        "is_remote": client.is_remote,
+        "host": client.host,
         "loaded_models": [],
         "available_models": [],
         "selected_model": "",
         "error": "",
     }
     try:
-        client = LocalOpenAIClient(cfg.llm)
-        client.ensure_privacy()
-        v0_models = client.list_lmstudio_models()
-        loaded = [str(m["id"]) for m in v0_models if m.get("state") == "loaded"]
-        available = [
+        client.validate_config()
+        # External APIs are not contacted just because the page was opened
+        models = [] if client.is_remote else client.discover_models()
+        llm_status.update(
             {
-                "id": str(m["id"]),
-                "state": str(m.get("state") or "unknown"),
-                "type": str(m.get("type") or "llm"),
-            }
-            for m in v0_models
-            if m.get("type") != "embeddings"
-        ]
-        selected = client.resolve_model()
-        lm_status.update(
-            {
+                "selected_model": client.resolve_model(),
                 "reachable": True,
-                "loaded_models": loaded,
-                "available_models": available,
-                "selected_model": selected,
+                "loaded_models": [m.id for m in models if m.loaded],
+                "available_models": [
+                    {"id": m.id, "loaded": m.loaded, "type": m.kind}
+                    for m in models
+                    if m.kind != "embeddings"
+                ],
             }
         )
     except (PrivacyViolationError, LlmConnectionError) as exc:
-        lm_status["error"] = str(exc)
+        llm_status["error"] = str(exc)
 
     return {
         "default_output_dir": str(cfg.paths.resolve_output_root(reading_mode=False)),
@@ -375,7 +370,7 @@ def _collect_status(state: _UiState) -> dict[str, Any]:
             "llm_model": cfg.llm.model,
         },
         "backends": backends,
-        "lm_studio": lm_status,
+        "llm": llm_status,
         "is_macos": platform.system() == "Darwin",
     }
 

@@ -9,7 +9,7 @@ import yaml
 
 from anypdf2md.config.settings import AppConfig, LlmConfig, MetadataConfig
 from anypdf2md.domain.models import Document, Figure, Metadata, Table
-from anypdf2md.llm import LocalOpenAIClient, LocalVisionLlmReviewer, PdfPageImageRenderer
+from anypdf2md.llm import OpenAICompatibleClient, PdfPageImageRenderer, SelectiveVisionLlmReviewer
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
 from anypdf2md.postprocess import (
     AcademicNoisePostProcessor,
@@ -98,7 +98,7 @@ def test_full_pipeline_end_to_end_with_review_html_and_rerun_preservation(
                 elapsed_seconds=1.5,
             )
 
-    class _StubLlmClient(LocalOpenAIClient):
+    class _StubLlmClient(OpenAICompatibleClient):
         def __init__(self) -> None:
             super().__init__(
                 LlmConfig(base_url="http://localhost:1234/v1", model="qwen/qwen3.5-9b")
@@ -158,7 +158,7 @@ def test_full_pipeline_end_to_end_with_review_html_and_rerun_preservation(
             ReferencesChecker(),
             FrontmatterQualityChecker(),
         ),
-        llm_reviewer=LocalVisionLlmReviewer(
+        llm_reviewer=SelectiveVisionLlmReviewer(
             cfg.llm,
             client=_StubLlmClient(),
             page_renderer=PdfPageImageRenderer(max_dim=512),

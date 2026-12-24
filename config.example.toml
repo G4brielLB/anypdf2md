@@ -71,17 +71,22 @@ default_tags = ["leitura/artigo"]
 extra_frontmatter = {}
 
 [llm]
-# Optional local LLM review (--review) via LM Studio OpenAI-compatible vision API.
+# Optional LLM review (--review) via any OpenAI-compatible vision API.
 # Privacy guard: only local hosts (localhost / 127.0.0.1) are allowed by default.
 enabled = false
+# LM Studio: http://localhost:1234/v1 | Ollama: http://localhost:11434/v1
+# External API: https://<provider>/v1 (requires allow_remote_host = true and an explicit model)
 base_url = "http://localhost:1234/v1"
-# Leave empty ("") or "auto" to auto-detect the currently loaded model in LM Studio.
+# Leave empty ("") or "auto" to auto-detect the loaded model (LM Studio and Ollama).
 # Example explicit model: "qwen/qwen3.5-9b"
 model = ""
 # Ordered fallback preferences for JIT loading when no model is currently loaded in RAM
 # Example: preferred_models = ["qwen/qwen3.5-9b", "google/gemma-4-12b-qat"]
 preferred_models = []
+# Set to true ONLY if you accept sending flagged pages (image + text) to an external API.
 allow_remote_host = false
+# NAME of the environment variable holding the API key (never write the key in this file)
+api_key_env = "ANYPDF2MD_LLM_API_KEY"
 timeout_seconds = 180.0
 max_tokens = 1536
 temperature = 0.0

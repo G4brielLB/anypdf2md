@@ -9,9 +9,9 @@ Diretrizes obrigatórias para qualquer agente de IA trabalhando neste repositór
 - Nunca commite arquivos PDF de `tests/samples/`, arquivos de configuração pessoal (`config.local.toml`) ou saídas geradas localmente.
 
 ## Privacidade e Segurança (Requisito Inegociável)
-- **Nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) pode sair da máquina.**
-- Toda chamada a LLM deve ser estritamente local (ex.: LM Studio em `localhost` / `127.0.0.1`), com validação explícita de host local por padrão.
-- A única comunicação externa permitida em runtime é a consulta opcional de metadados bibliográficos via DOI (enviando **apenas** o identificador DOI, jamais conteúdo do documento), sempre fail-safe (nunca interrompe a conversão se offline ou indisponível).
+- **Por padrão, nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) pode sair da máquina.** A única exceção é o `--review` com uma API externa autorizada explicitamente pelo usuário.
+- Chamadas a LLM são locais por padrão (ex.: LM Studio ou Ollama em `localhost` / `127.0.0.1`), com validação explícita do host. API externa só com `allow_remote_host = true` e modelo explícito, chave apenas em variável de ambiente e enviada só por HTTPS, com registro do host no relatório.
+- Fora essa exceção, a única comunicação externa permitida em runtime é a consulta opcional de metadados bibliográficos via DOI (enviando **apenas** o identificador DOI, jamais conteúdo do documento), sempre fail-safe (nunca interrompe a conversão se offline ou indisponível).
 
 ## Princípios de Engenharia (SOLID & Clean Code)
 - **Single Responsibility (SRP)**: cada módulo/classe tem uma única razão para mudar (backends de PDF, pós-processadores, extratores de metadados, gerador de citekey, compressor de PDF, verificadores de qualidade, renderizador de notas, escritor em disco, cliente LLM).

@@ -1,4 +1,4 @@
-"""Selective, surgical, auditable local vision LLM reviewer (--review)."""
+"""Selective, surgical, auditable vision LLM reviewer (--review)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from anypdf2md.domain.models import (
     QualityIssue,
     ReviewEdit,
 )
-from anypdf2md.llm.client import LlmConnectionError, LocalOpenAIClient, extract_json_object
+from anypdf2md.llm.client import LlmConnectionError, OpenAICompatibleClient, extract_json_object
 from anypdf2md.llm.page_renderer import PdfPageImageRenderer
 
 _PAGE_REVIEW_SYSTEM_PROMPT = (
@@ -47,19 +47,19 @@ class _PageImageProvider(Protocol):
     def render_page_png(self, pdf_path: object, page_number: int) -> bytes: ...
 
 
-class LocalVisionLlmReviewer:
-    """Reviews only flagged pages (tables, figures, low confidence, issues) via local LM Studio."""
+class SelectiveVisionLlmReviewer:
+    """Reviews only flagged pages (tables, figures, low confidence, issues) with a vision LLM."""
 
     def __init__(
         self,
         config: LlmConfig,
         *,
-        client: LocalOpenAIClient | None = None,
+        client: OpenAICompatibleClient | None = None,
         page_renderer: PdfPageImageRenderer | None = None,
         on_progress: Callable[[str], None] | None = None,
     ) -> None:
         self._config = config
-        self._client = client or LocalOpenAIClient(config)
+        self._client = client or OpenAICompatibleClient(config)
         self._page_renderer = page_renderer or PdfPageImageRenderer(max_dim=config.image_max_dim)
         self._on_progress = on_progress
 
@@ -71,7 +71,13 @@ class LocalVisionLlmReviewer:
         # Enforce privacy and verify local model availability up front
         self._client.ensure_privacy()
         active_model = self._client.resolve_model()
-        self._notify(f"LLM review started with local model '{active_model}'")
+        if self._client.is_remote:
+            document.warnings.append(
+                f"Privacy: flagged pages (image and text) were sent to the external LLM API "
+                f"'{self._client.host}' (llm.allow_remote_host = true)."
+            )
+            self._notify(f"PRIVACY: sending flagged pages to external API '{self._client.host}'")
+        self._notify(f"LLM review started with model '{active_model}'")
 
         edits: list[ReviewEdit] = []
 

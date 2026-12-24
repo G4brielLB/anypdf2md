@@ -8,9 +8,14 @@ Converte **qualquer PDF** em Markdown limpo (e, se você quiser, HTML5 semântic
 
 | Tipo de PDF | Situação |
 |---|---|
-| Artigos científicos (1 ou 2 colunas, digitais ou escaneados) | Foco do projeto |
-| TCCs, dissertações, relatórios técnicos e livros | Use `--type general`. Devem funcionar, mas ainda não foram testados de forma sistemática |
-| Projetos de engenharia e desenhos técnicos | Experimental: o texto é extraído, mas desenhos tendem a sair como imagem |
+| Artigos científicos (1 ou 2 colunas, digitais ou escaneados) | Foco do projeto, medido na comparação abaixo |
+| Leis, decisões judiciais, protocolos clínicos e apostilas | Bom. Use `--type general`. Texto e doses bateram com o PDF nas amostras conferidas |
+| Provas, formulários e slides | Bom para texto. Confira alternativas com fórmulas, caixas de marcação e tabelas dentro de imagens |
+| Datasheets e relatórios com tabelas densas | Use com cuidado. Os valores são mantidos, mas células mescladas podem ir para a coluna errada |
+| Desenhos de engenharia e escaneados antigos com tabelas | Não confie só no texto. Desenhos viram imagem, e os números precisam ser conferidos nela |
+| TCCs, dissertações e livros | Use `--type general`. Devem funcionar, mas ainda não foram testados |
+
+As linhas que não são de artigos vêm da leitura de 14 amostras públicas (cerca de 130 páginas), conferidas página a página ou contra o texto do PDF, a maioria em português. É uma conferência, não uma medição formal. Quando o MinerU deixa de fora um texto que existe no PDF, o `anypdf2md` o coloca de volta, ou guarda uma imagem dele, e avisa no relatório. **Confira sempre o original antes de usar uma dose, uma medida ou um prazo legal.**
 
 ## Comparação
 
@@ -62,7 +67,7 @@ Qualquer agente que execute comandos no terminal pode converter um PDF e ler o r
 anypdf2md convert documento.pdf --output ./contexto --html
 ```
 
-- **PDFs longos**: o MinerU usa mais memória a cada página, então PDFs longos são convertidos em blocos que cabem na RAM do computador, e o resultado é unido. O terminal avisa quando isso acontece ou quando a memória livre parece pouca. Ajuste ou desligue com `pages_per_chunk` no arquivo de configuração.
+- **PDFs longos**: são divididos em partes quando necessário. Veja [Memória](#memória).
 - **`--json`**: imprime um único objeto JSON com status, título e caminhos dos arquivos de cada PDF. O progresso vai para o stderr, e o código de saída é 1 se algum PDF falhar.
 - **Marcadores de página**: `<!-- page: 3 -->` mostra onde cada página do PDF começa, para o agente poder citá-la. A informação vem do próprio backend, não de estimativa. Um parágrafo que atravessa páginas fica na página em que começa. Desligue com `--no-page-markers`.
 - **Markdown (`<citekey>.md`)**: a melhor opção para a janela de contexto, com títulos, equações em LaTeX e tabelas simples.
@@ -110,6 +115,25 @@ Verifique se os backends estão disponíveis:
 ```bash
 uv run anypdf2md backends
 ```
+
+---
+
+## Memória
+
+O MinerU, backend padrão, precisa de cerca de 4 GB só para carregar os modelos, e de mais um pouco por página. O `anypdf2md` divide PDFs longos em partes que cabem na RAM do computador e junta o resultado. Uma tabela que atravessa duas partes fica em dois pedaços.
+
+| RAM | O que esperar com o MinerU | Divide acima de cerca de |
+|---|---|---|
+| 24 GB ou mais | Tranquilo | 100 páginas |
+| 16 GB | Deve ir bem | 58 páginas |
+| 8 GB | Apertado: feche outros programas e espere lentidão se faltar memória | 10 páginas |
+| Menos de 8 GB | Não recomendado. Tente `--backend marker`, mais leve e menos preciso em equações | |
+
+Só um Mac de 32 GB foi testado. Nele, um PDF de 108 páginas chegou a 7,8 GB inteiro e a 4,8 GB com o limite de um computador de 8 GB. As outras linhas são estimativas, então [relatos de outros computadores](https://github.com/G4brielLB/anypdf2md/issues) são bem-vindos.
+
+- O terminal, o log da interface gráfica e o campo `notices` do JSON avisam quando um PDF é dividido ou a memória livre parece pouca.
+- **Placa de vídeo dedicada:** o cálculo considera a RAM, não a memória da placa. O MinerU pede 8 GB de VRAM no nível padrão. Com 4 GB, use `mineru_tier = "basic"`.
+- Para escolher o tamanho das partes, ajuste `pages_per_chunk` no arquivo de configuração, ou use `0` para nunca dividir.
 
 ---
 

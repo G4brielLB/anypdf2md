@@ -23,6 +23,12 @@ body:
       placeholder: anypdf2md 0.1.0, mineru, macOS
     validations:
       required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: RAM, graphics card, and number of pages
+      description: Important for slow conversions, crashes, and memory problems.
+      placeholder: 8 GB, no dedicated GPU, 120 pages
   - type: textarea
     id: logs
     attributes:

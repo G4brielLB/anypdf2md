@@ -10,9 +10,14 @@
 
 | Type of PDF | Status |
 |---|---|
-| Scientific papers (one or two columns, digital or scanned) | Main focus |
-| Theses, technical reports, and books | Use `--type general`. Should work, but not systematically tested |
-| Engineering projects and technical drawings | Experimental: text is extracted, but drawings usually become images |
+| Scientific papers (one or two columns, digital or scanned) | Main focus, measured in the benchmark below |
+| Laws, court decisions, clinical protocols, and handouts | Good. Use `--type general`. Text and doses matched the PDF in the samples we checked |
+| Exams, forms, and slides | Good for text. Check answer options made of formulas, checkboxes, and tables inside pictures |
+| Datasheets and reports with dense tables | Use with care. Values are kept, but merged cells may move to the wrong column |
+| Engineering drawings and old scans with tables | Not reliable alone. Drawings become images, and numbers must be checked against them |
+| Theses and books | Use `--type general`. Should work, but not tested yet |
+
+The non-paper rows come from reading 14 public samples (about 130 pages) page by page or against the text of the PDF, mostly in Portuguese. This is a check, not a benchmark. When MinerU leaves out text that exists in the PDF, `anypdf2md` puts it back, or keeps a picture of it, and adds a warning to the report. **Always check the original before using a dose, a dimension, or a legal deadline.**
 
 ## Benchmark
 
@@ -57,7 +62,7 @@ Convert many files at once. A PDF that fails does not stop the others:
 anypdf2md convert a.pdf b.pdf ./folder --recursive --output ./papers
 ```
 
-MinerU uses more memory for each extra page, so long PDFs are converted in parts that fit the RAM of your computer, and the result is joined. The terminal tells you when this happens or when free memory looks low. Set `pages_per_chunk` in the configuration file to choose the size or turn it off.
+Long PDFs are converted in parts when needed. See [Memory](#memory).
 
 For documents that are not papers, use `--type general`. Folders are named after the file, DOI lookup is skipped, and paper-only warnings are turned off:
 
@@ -76,6 +81,23 @@ papers/<citekey>/
   meta.json               # title, authors, year, DOI, conversion metrics
   conversion-report.md    # warnings by page
 ```
+
+## Memory
+
+MinerU, the default backend, needs about 4 GB just to load its models, plus more for each page. `anypdf2md` divides long PDFs into parts that fit the RAM of your computer and joins the result. A table that crosses two parts stays in two pieces.
+
+| RAM | What to expect with MinerU | Divided above about |
+|---|---|---|
+| 24 GB or more | Comfortable | 100 pages |
+| 16 GB | Should work well | 58 pages |
+| 8 GB | Tight: close other programs, and expect it to be slow if memory runs out | 10 pages |
+| Less than 8 GB | Not recommended. Try `--backend marker`, which is lighter but less accurate with equations | |
+
+Only a 32 GB Mac was tested. There, a 108-page PDF peaked at 7.8 GB in one piece and at 4.8 GB with the limit of an 8 GB computer. The other rows are estimates, so [reports from other computers](https://github.com/G4brielLB/anypdf2md/issues) are welcome.
+
+- The terminal, the Web UI log, and `notices` in the JSON result tell you when a PDF is divided or free memory looks low.
+- **Dedicated GPUs:** the calculation looks at RAM, not at the memory of the graphics card. MinerU asks for 8 GB of VRAM for its default tier. With 4 GB, set `mineru_tier = "basic"`.
+- To choose the size yourself, set `pages_per_chunk` in the configuration file, or `0` to never divide.
 
 ## Use with LLMs and agents
 

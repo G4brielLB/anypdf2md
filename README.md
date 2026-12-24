@@ -17,7 +17,8 @@ Conversor **100% local** de artigos científicos em PDF para Markdown de alta qu
   - **Fundamentação teórica (`article`, padrão)**: Markdown limpo com metadados bibliográficos e conteúdo integral — sem poluir o Obsidian com seções de diário de leitura.
   - **Leitura no Obsidian (`--leitura` / `--reading`)**: nota completa com frontmatter Dataview, seções preservadas (`Por que ler`, `Resumo`, `O que eu achei`, `Relação com outras leituras`, `Anotações do Zotero`, `Tarefas`) enviada direto para `<vault>/<articles_subdir>/<citekey>/`.
 - **Reconversão não-destrutiva**: reconverter um artigo já anotado atualiza apenas o corpo do artigo e preserva intacto tudo que você escreveu nos blocos delimitados (`reading-notes`, `zotero`, `tasks`).
-- **Exportação HTML5 semântica opcional (`--html`)**: gera `<citekey>.html` 100% offline, responsivo (claro/escuro), preservando `rowspan`/`colspan` e equações LaTeX protegidas.
+- **Exportação HTML5 semântica opcional (`--html`)**: conteúdo sanitizado (sem scripts nem imagens remotas); gera `<citekey>.html` 100% offline, responsivo (claro/escuro), preservando `rowspan`/`colspan` e equações LaTeX protegidas.
+- **Artigos diferentes nunca se sobrescrevem**: se dois artigos gerarem o mesmo citekey, o segundo recebe um sufixo (`smith2016deep` → `smith2016deepa`). O mesmo artigo é reconhecido pelo conteúdo do PDF, DOI ou título.
 - **Compressão segura de PDF**: otimiza o PDF com `pypdf` antes de copiar para o destino (só usa a versão comprimida se ficar realmente menor que o original).
 - **Auditoria automática de qualidade**: 5 verificadores independentes geram `conversion-report.md` com avisos por **número de página** e tabela das páginas candidatas ao `--review`.
 - **Revisão visual cirúrgica com LLM local (`--review`)**: envia imagem da página + Markdown **apenas** das páginas sinalizadas (tabelas, figuras, baixa confiança ou issues) para o LM Studio; aplica correções `find`/`replace` cirúrgicas com proteção anti-reescrita e registra cada alteração no relatório.
@@ -85,6 +86,9 @@ export_html = false             # true para sempre gerar <citekey>.html
 base_url = "http://localhost:1234/v1"
 model = ""                      # vazio = autodetecta o VLM carregado em RAM no LM Studio
 reasoning_effort = "none"       # evita thinking longo em modelos como Qwen3.5
+
+[ui]
+max_upload_mb = 1024            # limite total por lote na interface gráfica
 ```
 
 > **Dica macOS (iCloud Drive)**: no TOML entre aspas, use o caminho **sem** barras invertidas (`\`):
@@ -115,7 +119,7 @@ Arraste `AnyPDF2MD.app` para o **Dock** ou para `/Applications`. Ao clicar, ele 
 - Drag-and-drop de **1 ou vários PDFs** de uma vez;
 - Switch **"Salvar como Leitura no Obsidian"** (alterna automaticamente entre o template limpo + pasta do projeto e o template completo + vault do Obsidian);
 - Botão **"Escolher pasta…"** abrindo o seletor nativo do Finder;
-- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF, compressão), status ao vivo do LM Studio, progresso em tempo real e botões rápidos (**Abrir no Finder**, **Ver HTML**, **Relatório**).
+- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF (copiar ou não), compressão), status ao vivo do LM Studio, progresso em tempo real e botões rápidos (**Abrir no Finder**, **Ver HTML**, **Relatório**).
 
 ---
 
@@ -157,9 +161,9 @@ uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JS
 | `--review` / `--no-review` | `false` | Ativa revisão visual cirúrgica via LM Studio apenas nas páginas sinalizadas. |
 | `--llm-model <id>` | `""` (auto) | Força um modelo específico no LM Studio em vez da autodetecção. |
 | `--fetch-doi` / `--no-fetch-doi` | `true` | Ativa/desativa enriquecimento fail-safe via CrossRef (envia só o DOI). |
-| `--pdf-action <copy\|symlink\|none>` | `copy` | Define como salvar o PDF original na pasta do artigo. |
+| `--pdf-action <copy\|symlink\|none>` | `copy` | Define como salvar o PDF original na pasta do artigo (`symlink` só na CLI). |
 | `--no-compress` | compressão ativa | Desativa a compressão `pypdf` antes de copiar o PDF. |
-| `--citekey <chave>` | automático Better BibTeX | Sobrescreve o citekey gerado (`[auth][year][shorttitle]`). |
+| `--citekey <chave>` | automático Better BibTeX | Sobrescreve o citekey gerado (`[auth][year][shorttitle]`). Usa exatamente a pasta indicada, sem sufixo automático. |
 | `--config`, `-c <toml>` | `config.local.toml` | Aponta para um arquivo TOML específico. |
 
 ---

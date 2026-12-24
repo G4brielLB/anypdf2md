@@ -159,6 +159,7 @@ def convert(
         FileNotFoundError,
         BackendNotAvailableError,
         KeyError,
+        ValueError,
         PrivacyViolationError,
         LlmConnectionError,
     ) as exc:

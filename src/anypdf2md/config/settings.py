@@ -133,6 +133,12 @@ class LlmConfig(BaseModel):
         return host in {"localhost", "127.0.0.1", "::1"}
 
 
+class UiConfig(BaseModel):
+    """Local Web UI settings."""
+
+    max_upload_mb: int = Field(default=1024, gt=0)
+
+
 class AppConfig(BaseModel):
     """Root application configuration."""
 
@@ -142,6 +148,7 @@ class AppConfig(BaseModel):
     metadata: MetadataConfig = Field(default_factory=MetadataConfig)
     note: NoteConfig = Field(default_factory=NoteConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
+    ui: UiConfig = Field(default_factory=UiConfig)
 
 
 DEFAULT_CONFIG_CANDIDATES: tuple[str, ...] = (

@@ -262,7 +262,6 @@
           <label for="pdfAction">PDF original na pasta</label>
           <select id="pdfAction">
             <option value="copy">Copiar (padrão)</option>
-            <option value="symlink">Symlink (atalho)</option>
             <option value="none">Não copiar</option>
           </select>
         </div>
@@ -327,7 +326,7 @@
       $("exportHtml").checked = Boolean(data.defaults.export_html);
       $("enableReview").checked = Boolean(data.defaults.review);
       $("fetchDoi").checked = Boolean(data.defaults.fetch_doi);
-      $("pdfAction").value = data.defaults.pdf_action || "copy";
+      $("pdfAction").value = data.defaults.pdf_action === "none" ? "none" : "copy";
       $("compressPdf").checked = Boolean(data.defaults.compress_pdf);
       syncModeOutput();
 
@@ -488,7 +487,7 @@
             const btnHtml = document.createElement("button");
             btnHtml.className = "btn sm";
             btnHtml.textContent = "Ver HTML";
-            btnHtml.onclick = () => window.open(`/api/file?job_id=${job.job_id}&idx=${idx}&kind=html`, "_blank");
+            btnHtml.onclick = () => window.open(`/preview/${job.job_id}/${idx}/`, "_blank");
             actions.appendChild(btnHtml);
           }
 
@@ -536,7 +535,14 @@
       fd.append("compress_pdf", String($("compressPdf").checked));
       fd.append("llm_model", $("llmModel").value.trim());
 
-      const resp = await fetch("/api/convert", { method: "POST", body: fd });
+      let resp;
+      try {
+        resp = await fetch("/api/convert", { method: "POST", body: fd });
+      } catch {
+        alert("Não foi possível enviar os PDFs. Verifique se o servidor está ativo e se o lote não excede o limite de upload.");
+        $("convertBtn").disabled = false;
+        return;
+      }
       const data = await resp.json();
       if (!resp.ok) {
         alert(data.error || "Erro ao iniciar conversão");

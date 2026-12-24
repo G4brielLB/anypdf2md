@@ -13,7 +13,7 @@ flowchart LR
     PP --> ME["MetadataExtractors<br/>Local -> CrossRef DOI (opt-in)"]
     ME --> QC["QualityCheckers<br/>Order / Tables / Figures / Refs / YAML"]
     QC --> LLM["Optional LlmReviewer (--review)<br/>LM Studio Vision (flagged pages only)"]
-    LLM --> CK["CitekeyGenerator<br/>Better BibTeX pattern"]
+    LLM --> CK["CitekeyGenerator + CitekeyResolver<br/>Better BibTeX pattern, collision-safe"]
     CK --> NR["NoteRenderer + Optional HtmlRenderer"]
     NR --> AW["ArticleWriter<br/>md, optional html, figures/, compressed pdf, meta.json, report"]
 ```
@@ -28,7 +28,7 @@ flowchart LR
   - `src/anypdf2md/metadata/`: local heuristics (`LocalAcademicMetadataExtractor`) separated from optional DOI lookup (`CrossRefDoiMetadataExtractor`).
   - `src/anypdf2md/quality/`: independent checkers (`ReadingOrderChecker`, `TableQualityChecker`, `FigureCaptionChecker`, `ReferencesChecker`, `FrontmatterQualityChecker`).
   - `src/anypdf2md/llm/`: privacy-guarded client (`LocalOpenAIClient`), page PNG renderer (`PdfPageImageRenderer`), and selective surgical auditor (`LocalVisionLlmReviewer`).
-  - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `ConversionPipeline`, and `build_pipeline` (`factory.py`).
+  - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `FilesystemCitekeyResolver`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `ConversionPipeline`, and `build_pipeline` (`factory.py`).
   - `src/anypdf2md/ui/`: local-only stdlib HTTP server (`server.py`) and drag-and-drop web UI (`index.html`) strictly bound to `127.0.0.1`, reusing `build_pipeline` directly.
   - `scripts/create_macos_app.py`: builds a clickable macOS `AnyPDF2MD.app` launcher bundle with a generated `.icns` icon.
 - **Open/Closed (OCP)**:
@@ -47,6 +47,13 @@ flowchart LR
 1. **Zero PDF content egress**: PDFs, text, and rendered page images never leave the machine.
 2. **Local LLM guard**: `LocalOpenAIClient.ensure_privacy()` refuses any non-local endpoint (`localhost`, `127.0.0.1`, `::1`) unless `llm.allow_remote_host = true` is explicitly configured.
 3. **DOI-only optional lookup**: `CrossRefDoiMetadataExtractor` transmits only the URL-encoded DOI string and degrades gracefully when offline.
+4. **No proxy for local LLM traffic**: requests to local endpoints bypass `http_proxy` and system proxy settings.
+
+## Untrusted Input
+
+- PDF content is untrusted. `html_sanitizer.py` applies an allowlist to exported HTML, and the template adds a Content-Security-Policy that blocks scripts and remote images.
+- Figures are only read from inside the backend's own output directory.
+- The Web UI rejects requests whose `Host` or `Origin` is not its own local address and limits upload size (`ui.max_upload_mb`).
 
 ---
 

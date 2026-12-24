@@ -11,6 +11,7 @@ from markdown_it import MarkdownIt
 
 from anypdf2md.config.settings import PathsConfig
 from anypdf2md.domain.models import Document
+from anypdf2md.services.html_sanitizer import sanitize_article_html
 
 _DISPLAY_MATH_RE = re.compile(r"\$\$([\s\S]+?)\$\$")
 _INLINE_MATH_RE = re.compile(r"(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)")
@@ -38,7 +39,7 @@ class JinjaHtmlRenderer:
         meta = document.metadata
         title = meta.title.strip() or document.source_pdf.stem
 
-        # body_html is pre-rendered HTML from trusted local markdown; pass via Markup
+        # PDF content is untrusted: _markdown_to_html sanitizes it before it is marked safe
         from markupsafe import Markup
 
         rendered = template.render(
@@ -80,7 +81,7 @@ class JinjaHtmlRenderer:
             # Unwrap <p>TOKEN</p> for display blocks to avoid invalid <div> inside <p>
             rendered_html = rendered_html.replace(f"<p>{token}</p>", replacement)
             rendered_html = rendered_html.replace(token, replacement)
-        return rendered_html.strip()
+        return sanitize_article_html(rendered_html).strip()
 
     def _resolve_template_path(self) -> Path:
         configured = self._paths_config.html_template.strip()

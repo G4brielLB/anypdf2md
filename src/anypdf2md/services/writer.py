@@ -16,6 +16,7 @@ from anypdf2md.domain.models import (
     ReviewEdit,
 )
 from anypdf2md.domain.protocols import PdfCompressor
+from anypdf2md.services.file_hash import sha256_of_file
 
 
 class FilesystemArticleWriter:
@@ -63,6 +64,7 @@ class FilesystemArticleWriter:
             if fig.image_bytes:
                 (figures_dir / fig.filename).write_bytes(fig.image_bytes)
 
+        source_hash = sha256_of_file(document.source_pdf)
         pdf_path, orig_bytes, final_bytes = self._handle_source_pdf(
             document.source_pdf,
             article_dir / f"{citekey}.pdf",
@@ -72,6 +74,7 @@ class FilesystemArticleWriter:
         meta_payload = {
             "citekey": citekey,
             "source_pdf": str(document.source_pdf),
+            "source_sha256": source_hash,
             "backend": document.backend_name,
             "page_count": document.page_count,
             "figure_count": len(document.figures),
@@ -129,10 +132,17 @@ class FilesystemArticleWriter:
         if action == PdfAction.NONE:
             return None, orig_bytes, 0
 
+        source_pdf = source_pdf.resolve()
+        if destination_pdf.is_symlink():
+            destination_pdf.unlink()
+        elif destination_pdf.exists() and destination_pdf.samefile(source_pdf):
+            # Reconverting the PDF stored in this folder: it is the only copy, keep it as is
+            return destination_pdf, orig_bytes, orig_bytes
+
         if action == PdfAction.SYMLINK:
-            if destination_pdf.exists() or destination_pdf.is_symlink():
+            if destination_pdf.exists():
                 destination_pdf.unlink()
-            destination_pdf.symlink_to(source_pdf.resolve())
+            destination_pdf.symlink_to(source_pdf)
             return destination_pdf, orig_bytes, orig_bytes
 
         if self._config.conversion.compress_pdf and self._pdf_compressor is not None:

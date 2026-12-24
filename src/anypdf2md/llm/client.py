@@ -8,7 +8,7 @@ import re
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 from anypdf2md.config.settings import LlmConfig
 
@@ -209,6 +209,13 @@ class LocalOpenAIClient:
         content = message.get("content", "")
         return str(content)
 
+    def _open(self, request: Request) -> Any:
+        """Open a request, bypassing system proxies so local traffic stays on this machine."""
+        timeout = self._config.timeout_seconds
+        if self._config.is_local_endpoint():
+            return build_opener(ProxyHandler({})).open(request, timeout=timeout)
+        return urlopen(request, timeout=timeout)
+
     def _request_json(
         self,
         url: str,
@@ -226,12 +233,14 @@ class LocalOpenAIClient:
 
         request = Request(url, data=body, headers=headers, method=method)
         try:
-            with urlopen(request, timeout=self._config.timeout_seconds) as resp:
+            with self._open(request) as resp:
                 parsed: Any = json.loads(resp.read().decode("utf-8"))
                 return parsed if isinstance(parsed, dict) else {}
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]
             raise LlmConnectionError(f"LM Studio HTTP {exc.code} at {url}: {detail}") from exc
+        except ValueError as exc:
+            raise LlmConnectionError(f"LM Studio returned invalid JSON at {url}: {exc}") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise LlmConnectionError(
                 f"Could not connect to local LM Studio server at '{self._config.base_url}': {exc}"

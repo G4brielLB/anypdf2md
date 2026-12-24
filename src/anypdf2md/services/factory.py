@@ -22,6 +22,7 @@ from anypdf2md.quality import (
     TableQualityChecker,
 )
 from anypdf2md.services.citekey import BetterBibTexCitekeyGenerator
+from anypdf2md.services.citekey_resolver import FilesystemCitekeyResolver
 from anypdf2md.services.html_renderer import JinjaHtmlRenderer
 from anypdf2md.services.pdf_compressor import PypdfCompressor
 from anypdf2md.services.pipeline import ConversionPipeline
@@ -48,6 +49,7 @@ def build_pipeline(
     return ConversionPipeline(
         backend=backend,
         citekey_generator=BetterBibTexCitekeyGenerator(config.citekey),
+        citekey_resolver=FilesystemCitekeyResolver(),
         note_renderer=JinjaNoteRenderer(
             note_config=config.note,
             paths_config=config.paths,

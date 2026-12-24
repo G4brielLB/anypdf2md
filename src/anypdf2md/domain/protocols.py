@@ -57,6 +57,19 @@ class CitekeyGenerator(Protocol):
 
 
 @runtime_checkable
+class CitekeyResolver(Protocol):
+    """Resolves citekey collisions so different papers never share an output folder."""
+
+    def resolve(
+        self,
+        citekey: str,
+        metadata: Metadata,
+        source_pdf: Path,
+        output_root: Path,
+    ) -> str: ...
+
+
+@runtime_checkable
 class PdfCompressor(Protocol):
     """Compresses a PDF file into a destination path without altering content fidelity."""
 

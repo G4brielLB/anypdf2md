@@ -91,3 +91,7 @@ reasoning_effort = "none"
 max_review_pages = 12
 # Max width/height in pixels for rendered PDF page images sent to the local vision model
 image_max_dim = 1024
+
+[ui]
+# Maximum total size (MB) accepted per drag-and-drop batch in the local Web UI
+max_upload_mb = 1024

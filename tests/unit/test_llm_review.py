@@ -86,8 +86,9 @@ def test_resolve_model_auto_detects_non_embedding_model_from_lm_studio() -> None
     client = LocalOpenAIClient(LlmConfig(base_url="http://localhost:1234/v1", model=""))
     with (
         patch.object(client, "list_lmstudio_models", return_value=[]),
-        patch(
-            "anypdf2md.llm.client.urlopen",
+        patch.object(
+            client,
+            "_open",
             return_value=_FakeResp(json.dumps(models_payload).encode("utf-8")),
         ),
     ):

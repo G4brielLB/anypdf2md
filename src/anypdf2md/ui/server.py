@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import platform
 import shutil
@@ -17,14 +18,21 @@ from email.policy import default as email_default_policy
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
-from urllib.parse import parse_qs, urlparse
+from typing import Any, cast
+from urllib.parse import parse_qs, unquote, urlparse
 
 from anypdf2md.backends.registry import create_default_registry
 from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction, load_config
 from anypdf2md.domain.models import IssueSeverity
 from anypdf2md.llm import LlmConnectionError, LocalOpenAIClient, PrivacyViolationError
 from anypdf2md.services.factory import build_pipeline
+
+_LOCAL_HOSTNAMES = ("127.0.0.1", "localhost", "[::1]")
+_BASE_CSP = (
+    "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+_APP_CSP = f"{_BASE_CSP}; script-src 'unsafe-inline'; connect-src 'self'"
 
 
 @dataclass
@@ -107,10 +115,17 @@ class _UiState:
         saved_paths: list[tuple[str, Path]] = []
         items: list[_JobItemResult] = []
 
+        used_names: set[str] = set()
         for raw_name, payload in uploaded_files:
             safe_name = Path(raw_name).name or f"paper_{len(saved_paths) + 1}.pdf"
             if not safe_name.lower().endswith(".pdf"):
                 safe_name += ".pdf"
+            stem = Path(safe_name).stem
+            copy_number = 2
+            while safe_name.casefold() in used_names:
+                safe_name = f"{stem} ({copy_number}).pdf"
+                copy_number += 1
+            used_names.add(safe_name.casefold())
             dest = temp_dir / safe_name
             dest.write_bytes(payload)
             saved_paths.append((safe_name, dest))
@@ -166,7 +181,12 @@ class _UiState:
             llm_model = str(options.get("llm_model") or "").strip()
             output_dir_raw = str(options.get("output_dir") or "").strip()
 
-            cfg.conversion.pdf_action = PdfAction(pdf_action_raw)
+            pdf_action = PdfAction(pdf_action_raw)
+            if pdf_action == PdfAction.SYMLINK:
+                # Uploads live in a temporary folder, so a symlink would break after the job
+                pdf_action = PdfAction.COPY
+                self._log(job, "Symlink is unavailable for uploaded PDFs; copying instead.")
+            cfg.conversion.pdf_action = pdf_action
             cfg.conversion.compress_pdf = compress_pdf
             cfg.conversion.export_html = export_html
             cfg.metadata.fetch_doi = fetch_doi
@@ -280,15 +300,15 @@ def _pick_folder_macos(initial_dir: str = "") -> str:
     if platform.system() != "Darwin":
         return ""
     prompt = "Escolha a pasta de saída para os artigos convertidos"
-    script = f'POSIX path of (choose folder with prompt "{prompt}")'
+    chooser = f'choose folder with prompt "{prompt}"'
+    arguments: list[str] = []
     if initial_dir and Path(initial_dir).expanduser().is_dir():
-        escaped = str(Path(initial_dir).expanduser()).replace('"', '\\"')
-        script = (
-            f'POSIX path of (choose folder with prompt "{prompt}" '
-            f'default location POSIX file "{escaped}")'
-        )
+        # Passed as argv, never interpolated into the script source
+        arguments = [str(Path(initial_dir).expanduser().resolve())]
+        chooser += " default location (POSIX file (item 1 of argv))"
+    script = f"on run argv\nreturn POSIX path of ({chooser})\nend run"
     proc = subprocess.run(
-        ["osascript", "-e", script],
+        ["osascript", "-e", script, *arguments],
         capture_output=True,
         text=True,
         check=False,
@@ -366,12 +386,46 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
             # Silence verbose default stderr access logs
             return
 
+        def _send_security_headers(self, csp: str) -> None:
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", csp)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "same-origin")
+
+        def _reject_foreign_request(self) -> bool:
+            """Block DNS rebinding (Host) and cross-site requests (Origin) from web pages."""
+            port = cast(ThreadingHTTPServer, self.server).server_port
+            hosts = {f"{name}:{port}" for name in _LOCAL_HOSTNAMES}
+            if port == 80:
+                hosts.update(_LOCAL_HOSTNAMES)
+            host = self.headers.get("Host", "").lower()
+            origin = self.headers.get("Origin")
+            if host in hosts and (origin is None or origin.lower() == f"http://{host}"):
+                return False
+            self._send_json({"error": "Forbidden"}, status=HTTPStatus.FORBIDDEN)
+            return True
+
+        def _read_body(self) -> bytes | None:
+            """Read the request body, replying with an error when its size is not acceptable."""
+            raw_length = self.headers.get("Content-Length", "0")
+            if not (raw_length.isascii() and raw_length.isdigit()):
+                self._send_json({"error": "Invalid Content-Length"}, status=HTTPStatus.BAD_REQUEST)
+                return None
+            limit_mb = state.load_active_config().ui.max_upload_mb
+            if int(raw_length) > limit_mb * 1024 * 1024:
+                self._send_json(
+                    {"error": f"O envio excede o limite de {limit_mb} MB."},
+                    status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                )
+                return None
+            return self.rfile.read(int(raw_length))
+
         def _send_json(self, payload: dict[str, Any], status: int = HTTPStatus.OK) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
-            self.send_header("Cache-Control", "no-store")
+            self._send_security_headers(_BASE_CSP)
             self.end_headers()
             self.wfile.write(raw)
 
@@ -381,18 +435,21 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
             *,
             content_type: str,
             status: int = HTTPStatus.OK,
+            csp: str = _BASE_CSP,
         ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Cache-Control", "no-store")
+            self._send_security_headers(csp)
             self.end_headers()
             self.wfile.write(payload)
 
         def do_GET(self) -> None:
+            if self._reject_foreign_request():
+                return
             parsed = urlparse(self.path)
             if parsed.path == "/":
-                self._send_bytes(html_page, content_type="text/html; charset=utf-8")
+                self._send_bytes(html_page, content_type="text/html; charset=utf-8", csp=_APP_CSP)
                 return
 
             if parsed.path == "/api/status":
@@ -408,6 +465,10 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
                 self._send_json(job.to_dict())
                 return
 
+            if parsed.path.startswith("/preview/"):
+                self._handle_html_preview(parsed.path.removeprefix("/preview/"))
+                return
+
             if parsed.path == "/api/file":
                 self._handle_preview_file(parse_qs(parsed.query))
                 return
@@ -415,9 +476,12 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:
+            if self._reject_foreign_request():
+                return
             parsed = urlparse(self.path)
-            content_len = int(self.headers.get("Content-Length", "0"))
-            body = self.rfile.read(content_len) if content_len > 0 else b""
+            body = self._read_body()
+            if body is None:
+                return
 
             if parsed.path == "/api/pick-folder":
                 try:
@@ -472,9 +536,35 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
 
             self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
+        def _handle_html_preview(self, route: str) -> None:
+            """Serve `<job>/<idx>/` and the relative `figures/<name>` files it references."""
+            job_id, _, rest = route.partition("/")
+            raw_idx, _, asset = rest.partition("/")
+            job = state.get_job(job_id)
+            idx = int(raw_idx) if raw_idx.isascii() and raw_idx.isdigit() else -1
+            html_path = job.items[idx].html_path if job and 0 <= idx < len(job.items) else ""
+            if html_path and not asset and Path(html_path).is_file():
+                self._send_bytes(
+                    Path(html_path).read_bytes(), content_type="text/html; charset=utf-8"
+                )
+                return
+
+            if html_path and asset.startswith("figures/"):
+                name = unquote(asset.removeprefix("figures/"))
+                figures_dir = Path(html_path).parent / "figures"
+                content_type = mimetypes.guess_type(name)[0] or ""
+                if content_type.startswith("image/") and figures_dir.is_dir():
+                    # Matching against the listing rules out any path traversal
+                    for figure in figures_dir.iterdir():
+                        if figure.name == name and figure.is_file():
+                            self._send_bytes(figure.read_bytes(), content_type=content_type)
+                            return
+
+            self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
+
         def _handle_preview_file(self, query: dict[str, list[str]]) -> None:
             job_id = (query.get("job_id") or [""])[0]
-            kind = (query.get("kind") or ["html"])[0]
+            kind = (query.get("kind") or ["report"])[0]
             try:
                 idx = int((query.get("idx") or ["0"])[0])
             except ValueError:
@@ -488,7 +578,6 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
 
             item = job.items[idx]
             target_str = {
-                "html": item.html_path,
                 "report": item.report_path,
                 "md": item.note_path,
             }.get(kind, "")
@@ -496,10 +585,9 @@ def _make_handler(state: _UiState, html_page: bytes) -> type[BaseHTTPRequestHand
                 self._send_json({"error": "File not generated"}, status=HTTPStatus.NOT_FOUND)
                 return
 
-            content_type = (
-                "text/html; charset=utf-8" if kind == "html" else "text/plain; charset=utf-8"
+            self._send_bytes(
+                Path(target_str).read_bytes(), content_type="text/plain; charset=utf-8"
             )
-            self._send_bytes(Path(target_str).read_bytes(), content_type=content_type)
 
     return _Handler
 

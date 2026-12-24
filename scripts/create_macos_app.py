@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import plistlib
+import shlex
 import shutil
 import stat
 import subprocess
@@ -89,10 +90,11 @@ def _build_launch_script(project_dir: Path, port: int) -> str:
     resolved_dir = str(project_dir.resolve())
     return f"""#!/bin/zsh
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-PROJECT_DIR="{resolved_dir}"
+PROJECT_DIR={shlex.quote(resolved_dir)}
 PORT="{port}"
 URL="http://127.0.0.1:$PORT"
-LOG_FILE="/tmp/anypdf2md-ui.log"
+LOG_FILE="$HOME/Library/Logs/anypdf2md-ui.log"
+mkdir -p "$HOME/Library/Logs"
 
 # Reuse running local server if already up
 if curl -fsS "$URL/api/status" >/dev/null 2>&1; then

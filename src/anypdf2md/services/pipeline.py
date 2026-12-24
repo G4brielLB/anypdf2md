@@ -9,6 +9,7 @@ from anypdf2md.domain.models import ConversionResult, QualityIssue, ReviewEdit
 from anypdf2md.domain.protocols import (
     ArticleWriter,
     CitekeyGenerator,
+    CitekeyResolver,
     HtmlRenderer,
     LlmReviewer,
     MetadataExtractor,
@@ -30,6 +31,7 @@ class ConversionPipeline:
         note_renderer: NoteRenderer,
         article_writer: ArticleWriter,
         *,
+        citekey_resolver: CitekeyResolver | None = None,
         post_processors: Sequence[PostProcessor] = (),
         metadata_extractors: Sequence[MetadataExtractor] = (),
         quality_checkers: Sequence[QualityChecker] = (),
@@ -39,6 +41,7 @@ class ConversionPipeline:
     ) -> None:
         self._backend = backend
         self._citekey_generator = citekey_generator
+        self._citekey_resolver = citekey_resolver
         self._note_renderer = note_renderer
         self._article_writer = article_writer
         self._post_processors = list(post_processors)
@@ -57,6 +60,9 @@ class ConversionPipeline:
         export_html: bool = False,
         citekey_override: str | None = None,
     ) -> ConversionResult:
+        if citekey_override is not None:
+            self._validate_citekey_override(citekey_override)
+
         resolved_pdf = pdf_path.expanduser().resolve()
         if not resolved_pdf.is_file():
             raise FileNotFoundError(f"PDF file not found: {resolved_pdf}")
@@ -85,6 +91,24 @@ class ConversionPipeline:
         )
 
         resolved_output_root = output_root or self._default_output_root
+        if (
+            citekey_override is None
+            and self._citekey_resolver is not None
+            and resolved_output_root is not None
+        ):
+            unique_citekey = self._citekey_resolver.resolve(
+                citekey,
+                document.metadata,
+                resolved_pdf,
+                resolved_output_root,
+            )
+            if unique_citekey != citekey:
+                document.warnings.append(
+                    f"Citekey '{citekey}' already belongs to a different paper; "
+                    f"saved as '{unique_citekey}'."
+                )
+                citekey = unique_citekey
+
         existing_note_content = self._read_existing_note(citekey, resolved_output_root)
         note_markdown = self._note_renderer.render(
             document,
@@ -108,6 +132,12 @@ class ConversionPipeline:
             html_content=html_content,
             output_root=resolved_output_root,
         )
+
+    @staticmethod
+    def _validate_citekey_override(citekey: str) -> None:
+        """Reject keys that would place the article outside the output root."""
+        if not citekey.strip(". ") or any(char in citekey for char in "/\\\0"):
+            raise ValueError(f"Invalid citekey {citekey!r}: it must be a plain folder name.")
 
     @staticmethod
     def _read_existing_note(citekey: str, output_root: Path | None) -> str | None:

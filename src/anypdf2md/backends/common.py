@@ -24,6 +24,7 @@ _DATA_URI_RE = re.compile(
     r"^data:image/([A-Za-z0-9.+-]+);base64,(.+)$",
     re.IGNORECASE | re.DOTALL,
 )
+_FIGURE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"})
 _MATH_RE = re.compile(r"\$\$[\s\S]+?\$\$|\$[^$\n]+\$")
 
 
@@ -76,6 +77,25 @@ def parse_tables_from_markdown(markdown: str) -> list[Table]:
     return tables
 
 
+def _find_backend_image(search_root: Path, raw_target: str) -> Path | None:
+    """Locate an image produced by the backend, never following links outside its output."""
+    root = search_root.resolve()
+    target_name = Path(raw_target).name
+    same_name = (path for path in root.rglob("*") if path.name == target_name)
+    for path in (root / raw_target, *same_name):
+        try:
+            resolved = path.resolve()
+            if (
+                resolved.is_relative_to(root)
+                and resolved.suffix.lower() in _FIGURE_SUFFIXES
+                and resolved.is_file()
+            ):
+                return resolved
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def collect_and_rewrite_figures(
     markdown: str,
     search_root: Path,
@@ -122,16 +142,12 @@ def collect_and_rewrite_figures(
         if raw_target in seen_targets:
             return f"![{alt}](figures/{seen_targets[raw_target]})"
 
-        candidate = (search_root / raw_target).resolve()
-        if not candidate.is_file():
-            matches = list(search_root.rglob(Path(raw_target).name))
-            candidate = matches[0] if matches else candidate
-
-        if not candidate.is_file():
+        candidate = _find_backend_image(search_root, raw_target)
+        if candidate is None:
             return match.group(0)
 
         counter += 1
-        ext = candidate.suffix.lower() or ".png"
+        ext = candidate.suffix.lower()
         new_name = f"fig_{counter:03d}{ext}"
         seen_targets[raw_target] = new_name
         figures.append(

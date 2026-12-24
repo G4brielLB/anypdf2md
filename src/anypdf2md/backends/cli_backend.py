@@ -114,7 +114,8 @@ class CliBackend(ABC):
         proc = subprocess.run(
             command,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=self._config.backend_timeout_seconds,
             env=converter_env(),
             check=False,

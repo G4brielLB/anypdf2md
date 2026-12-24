@@ -152,7 +152,10 @@ class FilesystemArticleWriter:
         if action == PdfAction.SYMLINK:
             if destination_pdf.exists():
                 destination_pdf.unlink()
-            destination_pdf.symlink_to(source_pdf)
+            try:
+                destination_pdf.symlink_to(source_pdf)
+            except OSError:  # Windows only allows links in developer mode
+                shutil.copy2(source_pdf, destination_pdf)
             return destination_pdf, orig_bytes, orig_bytes
 
         if self._config.conversion.compress_pdf and self._pdf_compressor is not None:

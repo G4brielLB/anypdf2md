@@ -163,6 +163,11 @@ def test_crossref_extractor_skips_when_disabled() -> None:
             r"**Ana Lima** \***, Rui Costa** \***, Maria de Souza**",
             ["Ana Lima", "Rui Costa", "Maria de Souza"],
         ),
+        (
+            "Ana Lima, Senior Member, IEEE, Rui Costa, Graduate Student Member, IEEE, "
+            "and Eva Reis, Life Fellow, IEEE",
+            ["Ana Lima", "Rui Costa", "Eva Reis"],
+        ),
         ("We present a new method, which is fast, and works well on all tasks.", []),
     ],
 )

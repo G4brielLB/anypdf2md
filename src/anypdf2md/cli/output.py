@@ -2,13 +2,28 @@
 
 from __future__ import annotations
 
+import io
 import json
+import logging
+import sys
 
 from rich.console import Console
 from rich.markup import escape
 
 from anypdf2md.domain.models import ConversionResult, IssueSeverity
 from anypdf2md.services.outcome import ConversionOutcome, OutcomeStatus
+
+
+def use_utf8_output() -> None:
+    """Avoid a crash on Windows, where redirected output cannot hold most accents and symbols."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and stream.encoding.lower() != "utf-8":
+            stream.reconfigure(encoding="utf-8")
+
+
+def hide_pdf_library_warnings() -> None:
+    """pypdf warns about harmless details of a PDF, sometimes with a whole screen of numbers."""
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 
 def batch_json(outcomes: list[ConversionOutcome], *, error: str = "") -> str:

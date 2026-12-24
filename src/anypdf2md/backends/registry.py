@@ -72,7 +72,9 @@ class BackendRegistry:
 
         raise BackendNotAvailableError(
             "No available PDF backend found (" + "; ".join(errors) + "). "
-            "Install MinerU (uv tool install --python 3.12 mineru) or the 'docling' extra."
+            "Install MinerU (uv tool install --python 3.12 mineru) and download its models "
+            "(mineru-kit models download --tier standard --source huggingface), or reinstall with "
+            'Docling (uv tool install --python 3.12 "anypdf2md[docling]").'
         )
 
 

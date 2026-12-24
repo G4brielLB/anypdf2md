@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from typer.testing import CliRunner
 
 from anypdf2md.backends.common import collect_and_rewrite_figures, extract_basic_metadata
 from anypdf2md.backends.docling import DoclingBackend
@@ -15,8 +16,10 @@ from anypdf2md.backends.docling_converter import DoclingConverter
 from anypdf2md.backends.marker import MarkerBackend
 from anypdf2md.backends.mineru import MinerUBackend
 from anypdf2md.backends.registry import BackendNotAvailableError, BackendRegistry
-from anypdf2md.config.settings import ConversionConfig
+from anypdf2md.cli.app import app
+from anypdf2md.config.settings import AppConfig, ConversionConfig
 from anypdf2md.domain.models import Document, Figure, Table
+from anypdf2md.services.options import ConversionOptions
 from anypdf2md.services.pdf_compressor import PypdfCompressor
 
 
@@ -156,3 +159,15 @@ def test_mineru_backend_parses_subprocess_output(
     assert doc.figures[0].filename == "fig_001.jpg"
     assert "$$E = mc^2$$" in doc.markdown
     assert len(doc.sections) == 2
+
+
+def test_explicit_backend_never_falls_back() -> None:
+    chosen = ConversionOptions(backend="marker").apply_to(AppConfig())
+    assert chosen.conversion.fallback_backends == []
+    assert ConversionOptions().apply_to(AppConfig()).conversion.fallback_backends == ["docling"]
+
+
+def test_missing_config_is_a_short_error() -> None:
+    result = CliRunner().invoke(app, ["backends", "--config", "missing.toml"])
+    assert result.exit_code == 1
+    assert "Config file not found" in result.output

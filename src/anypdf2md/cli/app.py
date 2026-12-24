@@ -15,7 +15,12 @@ from rich.table import Table as RichTable
 
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
-from anypdf2md.cli.output import batch_json, print_outcome
+from anypdf2md.cli.output import (
+    batch_json,
+    hide_pdf_library_warnings,
+    print_outcome,
+    use_utf8_output,
+)
 from anypdf2md.config.settings import (
     AppConfig,
     DocumentType,
@@ -76,6 +81,8 @@ def main(
         typer.Option("--version", "-v", help="Show anypdf2md version and exit."),
     ] = False,
 ) -> None:
+    use_utf8_output()
+    hide_pdf_library_warnings()
     if version:
         console.print(f"anypdf2md {__version__}")
         raise typer.Exit()

@@ -44,7 +44,9 @@ def open_path(target: str, *, reveal: bool) -> None:
 def add_local_tools_to_path() -> None:
     """Make tools such as mineru-kit visible when launched from an .app, which has a bare PATH."""
     current_path = os.environ.get("PATH", "")
-    candidates = (str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin")
-    extras = [path for path in candidates if path not in current_path.split(":")]
+    candidates = [str(Path.home() / ".local" / "bin")]
+    if is_macos():
+        candidates.append("/opt/homebrew/bin")
+    extras = [path for path in candidates if path not in current_path.split(os.pathsep)]
     if extras:
-        os.environ["PATH"] = ":".join([*extras, current_path])
+        os.environ["PATH"] = os.pathsep.join([*extras, current_path])

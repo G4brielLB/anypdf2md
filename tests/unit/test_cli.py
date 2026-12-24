@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from unittest.mock import patch
 
@@ -56,3 +57,14 @@ def test_cli_convert_creates_article_folder(
     assert (tmp_path / "smith2024edge" / "smith2024edge.md").is_file()
     assert (tmp_path / "smith2024edge" / "meta.json").is_file()
     assert (tmp_path / "smith2024edge" / "conversion-report.md").is_file()
+
+
+def test_pypdf_warnings_do_not_reach_the_terminal() -> None:
+    logger = logging.getLogger("pypdf")
+    previous = logger.level
+    try:
+        logger.setLevel(logging.NOTSET)
+        runner.invoke(app, ["--version"])
+        assert not logger.isEnabledFor(logging.WARNING)
+    finally:
+        logger.setLevel(previous)

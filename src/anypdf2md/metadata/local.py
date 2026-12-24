@@ -29,6 +29,12 @@ _AUTHOR_MARK_RE = re.compile(r"[\d*†‡§¶‖\u2217\u22c6⋄♠♣✉]+")
 _PERSON_NAME_RE = re.compile(
     r"[A-ZÀ-ÖØ-Þ][\w.'\u2019-]*(?:\s+[\w.'\u2019-]+){0,4}\s+[A-ZÀ-ÖØ-Þ][\w.'\u2019-]*"
 )
+# IEEE papers print the membership of each author after the name: "Ana Lima, Senior Member, IEEE"
+_MEMBERSHIP_RE = re.compile(
+    r"(?:(?:graduate|student|senior|life|associate)\s+)*(?:member|fellow)(?:\s+(?:ieee|acm))?"
+    r"|ieee|acm",
+    re.IGNORECASE,
+)
 _EMAIL_RE = re.compile(r"\S+@\S+")
 _AFFILIATION_HINT_RE = re.compile(
     r"\b(?:university|institute|department|college|school|laboratory|lab|center|centre|"
@@ -147,7 +153,7 @@ class LocalAcademicMetadataExtractor:
         if _AFFILIATION_HINT_RE.search(text):
             return []
         candidates = [re.sub(r"\s+", " ", c).strip(" .:") for c in text.split(",")]
-        candidates = [c for c in candidates if c]
+        candidates = [c for c in candidates if c and not _MEMBERSHIP_RE.fullmatch(c)]
         names = [c for c in candidates if _PERSON_NAME_RE.fullmatch(c)]
         return names if names and len(names) * 2 > len(candidates) else []
 

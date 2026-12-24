@@ -28,6 +28,8 @@ class ConversionOptions:
         conversion = updated.conversion
         if self.backend is not None:
             conversion.backend = self.backend
+            # An explicit choice must never turn into another backend without notice
+            conversion.fallback_backends = []
         if self.mode is not None:
             conversion.default_mode = self.mode
         if self.document_type is not None:

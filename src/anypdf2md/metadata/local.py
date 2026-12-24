@@ -26,6 +26,14 @@ _GENERIC_TITLE_RE = re.compile(
     r"[a-z]+-\d+-\d+)",
     re.IGNORECASE,
 )
+_SUPERSCRIPT_RE = re.compile(r"<sup>.*?</sup>|\$\s*\^.*?\$", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
+_EMPHASIS_RE = re.compile(r"\*\*|__|(?<!\w)[*_](?=\w)")
+_AUTHOR_MARK_RE = re.compile(r"[\d*†‡§¶‖\u2217\u22c6⋄♠♣✉]+")
+# Two to six words, starting and ending capitalized; particles such as "de las" may be lowercase
+_PERSON_NAME_RE = re.compile(
+    r"[A-ZÀ-ÖØ-Þ][\w.'\u2019-]*(?:\s+[\w.'\u2019-]+){0,4}\s+[A-ZÀ-ÖØ-Þ][\w.'\u2019-]*"
+)
 _EMAIL_RE = re.compile(r"\S+@\S+")
 _AFFILIATION_HINT_RE = re.compile(
     r"\b(?:university|institute|department|college|school|laboratory|lab|center|centre|"
@@ -135,36 +143,43 @@ class LocalAcademicMetadataExtractor:
                 cleaned.append(kw)
         return cleaned
 
-    @staticmethod
-    def _extract_authors(markdown: str) -> list[str]:
-        """Heuristic extraction of author list located between the paper title and Abstract."""
-        head = markdown[:4000]
-        lines = [ln.strip() for ln in head.splitlines() if ln.strip()]
+    @classmethod
+    def _extract_authors(cls, markdown: str) -> list[str]:
+        """Heuristic extraction of the author lines between the paper title and Abstract."""
+        lines = [ln.strip() for ln in markdown[:6000].splitlines() if ln.strip()]
         if len(lines) < 2:
             return []
 
         title_idx = next((i for i, ln in enumerate(lines) if ln.startswith("#")), 0)
-        for line in lines[title_idx + 1 : title_idx + 8]:
-            if line.startswith("#") or line.lower().startswith(("abstract", "resumo", "1.")):
+        authors: list[str] = []
+        for line in lines[title_idx + 1 : title_idx + 30]:
+            plain = _EMPHASIS_RE.sub("", line)
+            if line.startswith("#") or plain.lower().startswith(("abstract", "resumo", "1.")):
                 break
-            if _EMAIL_RE.search(line) or _AFFILIATION_HINT_RE.search(line):
-                continue
-            if line.startswith(("![", "<", "|", "$", "http")):
-                continue
-            if len(line) > 220:
-                continue
+            names = cls._parse_author_line(line)
+            if names:
+                authors.extend(name for name in names if name not in authors)
+            elif authors:
+                # Author lines are contiguous: what follows is affiliations or body text
+                break
+        return authors
 
-            cleaned = re.sub(r"[\d†‡\u2217*§¶]+", "", line)
-            cleaned = re.sub(r"\band\b", ",", cleaned, flags=re.IGNORECASE)
-            candidates = [c.strip(" ,.;:") for c in cleaned.split(",") if c.strip(" ,.;:")]
-            valid_names = [
-                c
-                for c in candidates
-                if 2 <= len(c.split()) <= 4 and re.search(r"[A-Za-zÀ-ÖØ-öø-ÿ]{2}", c)
-            ]
-            if valid_names:
-                return valid_names
-        return []
+    @staticmethod
+    def _parse_author_line(line: str) -> list[str]:
+        """Return the names in a line, or an empty list when it is not mostly names."""
+        if line.startswith(("![", "|", "$", "http")) or _EMAIL_RE.search(line):
+            return []
+        text = _SUPERSCRIPT_RE.sub(" ", line)
+        text = _HTML_TAG_RE.sub(" ", text)
+        text = _EMPHASIS_RE.sub("", text.replace("\\", ""))
+        text = _AUTHOR_MARK_RE.sub(" ", text)
+        text = re.sub(r"\s+(?:and|e|&)\s+|;", ",", text)
+        if _AFFILIATION_HINT_RE.search(text):
+            return []
+        candidates = [re.sub(r"\s+", " ", c).strip(" .:") for c in text.split(",")]
+        candidates = [c for c in candidates if c]
+        names = [c for c in candidates if _PERSON_NAME_RE.fullmatch(c)]
+        return names if names and len(names) * 2 > len(candidates) else []
 
     @staticmethod
     def _extract_year(markdown: str, pdf_stem: str) -> int | None:

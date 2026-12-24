@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
+import pytest
+
 from anypdf2md.config.settings import MetadataConfig
 from anypdf2md.domain.models import Document, Metadata, Section
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
@@ -134,3 +136,42 @@ def test_crossref_extractor_skips_when_disabled() -> None:
     with patch("anypdf2md.metadata.doi.urlopen") as mock_open:
         CrossRefDoiMetadataExtractor(MetadataConfig(fetch_doi=False)).extract(doc)
     mock_open.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("author_block", "expected"),
+    [
+        (
+            "Albert Gu\u2217and Tri Dao\u2217\n\nMachine Learning Department",
+            ["Albert Gu", "Tri Dao"],
+        ),
+        (
+            "**Tim Dettmers**<sup>\u2217</sup>\n\n**Artidoro Pagnoni**\u2217\n\n"
+            "**Ari Holtzman**\n\n"
+            "University of Washington {tim,ari}@cs.washington.edu",
+            ["Tim Dettmers", "Artidoro Pagnoni", "Ari Holtzman"],
+        ),
+        (
+            "**Albert Q. Jiang, Diego de las Casas, Lélio Renard Lavaud, Teven Le Scao, "
+            + ", ".join(f"Person{c} Name{c}" for c in "ABCDEFGHIJKLMNOP")
+            + "**",
+            ["Albert Q. Jiang", "Diego de las Casas", "Lélio Renard Lavaud", "Teven Le Scao"]
+            + [f"Person{c} Name{c}" for c in "ABCDEFGHIJKLMNOP"],
+        ),
+        ("Alice Smith1, Bob Jones2 and Carol Lee$^{3}$", ["Alice Smith", "Bob Jones", "Carol Lee"]),
+        (
+            r"**Ana Lima** \***, Rui Costa** \***, Maria de Souza**",
+            ["Ana Lima", "Rui Costa", "Maria de Souza"],
+        ),
+        ("We present a new method, which is fast, and works well on all tasks.", []),
+    ],
+)
+def test_authors_are_extracted_from_common_title_page_layouts(
+    author_block: str, expected: list[str]
+) -> None:
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown=f"# A Sufficiently Long Paper Title\n\n{author_block}\n\n## Abstract\n\nText.",
+    )
+    assert LocalAcademicMetadataExtractor().extract(doc).authors == expected

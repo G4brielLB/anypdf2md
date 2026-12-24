@@ -96,8 +96,8 @@ anypdf2md convert relatorio.pdf --type general
 Requer **Python 3.12** e [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-# 1. Instalar o anypdf2md com o backend Docling
-uv sync --extra docling
+# 1. Instalar o anypdf2md
+uv tool install --python 3.12 anypdf2md
 
 # 2. Recomendado: instalar o backend padrão MinerU em ambiente isolado (evita conflitos de dependências)
 uv tool install --python 3.12 mineru
@@ -105,16 +105,15 @@ mineru-kit models download --tier standard --source huggingface
 
 # 3. Opcional: instalar o Marker em ambiente isolado
 uv tool install --python 3.12 marker-pdf
-
-# 4. Opcional: disponibilizar o comando `anypdf2md` globalmente em qualquer pasta do terminal
-uv tool install --python 3.12 --editable .
 ```
 
 Verifique se os backends estão disponíveis:
 
 ```bash
-uv run anypdf2md backends
+anypdf2md backends
 ```
+
+Para usar o Docling, instale com `uv tool install --python 3.12 "anypdf2md[docling]"`. Para mexer no código, clone o repositório e siga o [guia de contribuição](https://github.com/G4brielLB/anypdf2md/blob/main/CONTRIBUTING.md).
 
 ---
 

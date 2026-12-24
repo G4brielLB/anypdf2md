@@ -44,8 +44,7 @@ This is a small test by the project's author, with 26 equations and 267 table ro
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/G4brielLB/anypdf2md && cd anypdf2md
-uv tool install --python 3.12 .
+uv tool install --python 3.12 anypdf2md
 
 # Recommended backend, in its own environment. Models are downloaded once.
 uv tool install --python 3.12 mineru
@@ -54,7 +53,7 @@ mineru-kit models download --tier standard --source huggingface
 anypdf2md convert paper.pdf --output ./papers --html
 ```
 
-To use the Docling backend instead, install with `uv tool install --python 3.12 ".[docling]"` and pass `--backend docling`.
+To use the Docling backend instead, install with `uv tool install --python 3.12 "anypdf2md[docling]"` and pass `--backend docling`.
 
 Convert many files at once. A PDF that fails does not stop the others:
 

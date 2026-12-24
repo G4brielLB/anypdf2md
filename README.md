@@ -57,6 +57,8 @@ Convert many files at once. A PDF that fails does not stop the others:
 anypdf2md convert a.pdf b.pdf ./folder --recursive --output ./papers
 ```
 
+MinerU uses more memory for each extra page, so long PDFs are converted in parts that fit the RAM of your computer, and the result is joined. The terminal tells you when this happens or when free memory looks low. Set `pages_per_chunk` in the configuration file to choose the size or turn it off.
+
 For documents that are not papers, use `--type general`. Folders are named after the file, DOI lookup is skipped, and paper-only warnings are turned off:
 
 ```bash

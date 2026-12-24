@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ class ConversionOutcome:
     report_path: str = ""
     pdf_path: str = ""
     error_message: str = ""
+    notices: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -82,3 +83,4 @@ class ConversionOutcome:
         self.meta_path = _text(result.meta_path)
         self.report_path = _text(result.report_path)
         self.pdf_path = _text(result.pdf_path)
+        self.notices = list(result.notices)

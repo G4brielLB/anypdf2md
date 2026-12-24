@@ -51,8 +51,14 @@ mineru_tier = ""
 marker_cmd = "marker_single"
 # Marker conversion mode: "auto" | "fast" | "balanced" | "accurate"
 marker_mode = "balanced"
-# A conversion that takes longer than this is stopped and reported as an error
+# A conversion that takes longer than this is stopped and reported as an error.
+# When a PDF is converted in parts, the limit applies to each part
 backend_timeout_seconds = 600
+# MinerU needs more memory for each extra page, so long PDFs are converted in parts:
+# "auto" (depends on the RAM of this computer) | a number of pages | 0 (never divide)
+pages_per_chunk = "auto"
+# Share of the total RAM that "auto" lets a conversion use
+max_memory_share = 0.6
 
 [citekey]
 # Better BibTeX compatible pattern tokens: [auth], [year], [shorttitle]

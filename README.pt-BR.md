@@ -62,6 +62,7 @@ Qualquer agente que execute comandos no terminal pode converter um PDF e ler o r
 anypdf2md convert documento.pdf --output ./contexto --html
 ```
 
+- **PDFs longos**: o MinerU usa mais memória a cada página, então PDFs longos são convertidos em blocos que cabem na RAM do computador, e o resultado é unido. O terminal avisa quando isso acontece ou quando a memória livre parece pouca. Ajuste ou desligue com `pages_per_chunk` no arquivo de configuração.
 - **`--json`**: imprime um único objeto JSON com status, título e caminhos dos arquivos de cada PDF. O progresso vai para o stderr, e o código de saída é 1 se algum PDF falhar.
 - **Marcadores de página**: `<!-- page: 3 -->` mostra onde cada página do PDF começa, para o agente poder citá-la. A informação vem do próprio backend, não de estimativa. Um parágrafo que atravessa páginas fica na página em que começa. Desligue com `--no-page-markers`.
 - **Markdown (`<citekey>.md`)**: a melhor opção para a janela de contexto, com títulos, equações em LaTeX e tabelas simples.

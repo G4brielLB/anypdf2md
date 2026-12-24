@@ -5,10 +5,10 @@ from __future__ import annotations
 import tomllib
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, NonNegativeInt, field_validator
 
 
 class PdfAction(StrEnum):
@@ -87,6 +87,8 @@ class ConversionConfig(BaseModel):
     marker_cmd: str = "marker_single"
     marker_mode: str = "balanced"
     backend_timeout_seconds: int = 600
+    pages_per_chunk: Literal["auto"] | NonNegativeInt = "auto"
+    max_memory_share: float = Field(default=0.6, gt=0, le=1)
 
 
 class CitekeyConfig(BaseModel):

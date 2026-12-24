@@ -161,3 +161,4 @@ class ConversionResult:
     reviewed_by_llm: bool = False
     pdf_original_bytes: int = 0
     pdf_final_bytes: int = 0
+    notices: list[str] = field(default_factory=list)

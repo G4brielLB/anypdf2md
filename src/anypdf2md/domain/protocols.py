@@ -33,6 +33,15 @@ class PdfBackend(Protocol):
 
 
 @runtime_checkable
+class PreflightBackend(Protocol):
+    """Optional for backends that have something to tell the user before a slow conversion."""
+
+    def preflight(self, pdf_path: Path) -> list[str]:
+        """Return short messages, such as a low memory warning. Must be fast and not fail."""
+        ...
+
+
+@runtime_checkable
 class PostProcessor(Protocol):
     """Transforms or cleans a Document (headers/footers, sections, tables, equations)."""
 

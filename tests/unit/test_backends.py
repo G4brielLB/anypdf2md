@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -133,7 +134,8 @@ def test_mineru_backend_parses_subprocess_output(
             "# Paper Title\n\n## 1. Intro\n\n$$E = mc^2$$\n\n"
             f"![](data:image/jpeg;base64,{img_b64})\n"
         )
-        (out_dir / "result.md").write_text(content, encoding="utf-8")
+        with zipfile.ZipFile(out_dir / "result.zip", "w") as bundle:
+            bundle.writestr("markdown.md", content)
 
         class _Proc:
             returncode = 0

@@ -97,6 +97,7 @@ def build_pipeline(
             review_policy=review_policy,
         ),
         html_renderer=JinjaHtmlRenderer(config.paths),
+        on_notice=on_progress,
         default_output_root=config.paths.resolve_output_root(
             reading_mode=(mode == NoteMode.READING)
         ),

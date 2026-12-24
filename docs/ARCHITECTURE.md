@@ -65,6 +65,18 @@ If a backend does not report pages, they are estimated from the PDF text. Estima
 
 ---
 
+## Memory
+
+MinerU's peak memory grows with the number of pages, and it does not check the available RAM. `backends/memory_plan.py` divides a long PDF into page ranges of similar size that fit `max_memory_share` of the **total** RAM, so the same computer always gives the same result. Free memory is only used for warnings.
+
+`MinerUBackend` asks MinerU once whether the whole PDF needs OCR and uses the answer for every part, because a part with few words could be sent to OCR by mistake. `join_page_ranges` rebuilds a paragraph divided between two parts. A table that crosses the division stays in two pieces.
+
+Converters run with `HF_DEACTIVATE_ASYNC_LOAD=1` (`child_env.py`), because loading models in several threads can deadlock.
+
+A backend can implement `PreflightBackend` to show messages before a conversion. They go to the terminal, the Web UI log, and `notices` in the JSON result.
+
+---
+
 ## Writing a plugin
 
 Publish a package that declares an entry point in one of these groups:

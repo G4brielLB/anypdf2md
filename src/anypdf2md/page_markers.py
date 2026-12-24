@@ -7,9 +7,16 @@ per-page content, and they return to the final Markdown so readers and agents ca
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 
 _MARKER_RE = re.compile(r"^<!-- page: (\d+) -->$", re.MULTILINE)
+# What may sit between the two halves of a paragraph: markers, figures, tables, and their captions
+_FLOAT_RE = re.compile(
+    r"<!--|!\[|\||<table|<small|\W*(?:table|figure|fig\.|tabela|figura)\s", re.IGNORECASE
+)
+# A plain paragraph that stops at a word or comma; not a heading, formula, code, or list
+_UNFINISHED_RE = re.compile(r"(?![#<!$>`\d]|[-*+] )[^\n]*[^\W_],?\Z")
+_CONTINUATION_RE = re.compile(r"[a-zß-öø-ÿ][^\n]*\Z")
 
 
 def page_marker(page_number: int) -> str:
@@ -46,3 +53,28 @@ def split_page_markers(markdown: str) -> tuple[str, dict[int, str], dict[int, in
         clean += text
         pages[number] = f"{pages[number]}\n\n{text}" if number in pages else text
     return clean, pages, starts
+
+
+def join_page_ranges(parts: Iterable[str]) -> str:
+    """Join consecutive parts of a document, rebuilding a paragraph divided between two of them."""
+    blocks: list[str] = []
+    for part in parts:
+        following = [block for block in part.strip().split("\n\n") if block]
+        end = next(
+            (i for i in reversed(range(len(blocks))) if not _FLOAT_RE.match(blocks[i])), None
+        )
+        start = next((i for i, text in enumerate(following) if not _FLOAT_RE.match(text)), None)
+        if (
+            end is not None
+            and start is not None
+            and _UNFINISHED_RE.match(blocks[end])
+            and _CONTINUATION_RE.match(following[start])
+        ):
+            # The paragraph stays on the page where it begins
+            blocks[end] = f"{blocks[end]} {following.pop(start)}"
+        blocks.extend(following)
+    return "\n\n".join(blocks)
+
+
+def _first_text_block(blocks: Sequence[str], order: Iterable[int]) -> int | None:
+    return next((i for i in order if not _FLOAT_RE.match(blocks[i])), None)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from anypdf2md.domain.models import ConversionResult, QualityIssue, ReviewEdit
@@ -17,6 +17,7 @@ from anypdf2md.domain.protocols import (
     NoteValidator,
     PdfBackend,
     PostProcessor,
+    PreflightBackend,
     QualityChecker,
 )
 
@@ -40,6 +41,7 @@ class ConversionPipeline:
         llm_reviewer: LlmReviewer | None = None,
         html_renderer: HtmlRenderer | None = None,
         default_output_root: Path | None = None,
+        on_notice: Callable[[str], None] | None = None,
     ) -> None:
         self._backend = backend
         self._citekey_generator = citekey_generator
@@ -54,6 +56,7 @@ class ConversionPipeline:
         self._llm_reviewer = llm_reviewer
         self._html_renderer = html_renderer
         self._default_output_root = default_output_root
+        self._on_notice = on_notice
 
     def run(
         self,
@@ -71,6 +74,7 @@ class ConversionPipeline:
         if not resolved_pdf.is_file():
             raise FileNotFoundError(f"PDF file not found: {resolved_pdf}")
 
+        notices = self._preflight(resolved_pdf)
         document = self._backend.convert(resolved_pdf)
 
         for processor in self._post_processors:
@@ -130,7 +134,7 @@ class ConversionPipeline:
         if export_html and self._html_renderer is not None:
             html_content = self._html_renderer.render(document, citekey)
 
-        return self._article_writer.write(
+        result = self._article_writer.write(
             document=document,
             citekey=citekey,
             note_markdown=note_markdown,
@@ -140,6 +144,17 @@ class ConversionPipeline:
             html_content=html_content,
             output_root=resolved_output_root,
         )
+        result.notices = notices
+        return result
+
+    def _preflight(self, pdf_path: Path) -> list[str]:
+        if not isinstance(self._backend, PreflightBackend):
+            return []
+        notices = self._backend.preflight(pdf_path)
+        if self._on_notice is not None:
+            for notice in notices:
+                self._on_notice(notice)
+        return notices
 
     @staticmethod
     def _validate_citekey_override(citekey: str) -> None:

@@ -44,6 +44,10 @@ class CliBackend(ABC):
     def _build_arguments(self, pdf_path: Path, output_dir: Path) -> list[str]:
         """Arguments that make the converter write its result inside `output_dir`."""
 
+    def _extract(self, executable: str, pdf_path: Path, output_dir: Path) -> None:
+        """Run the converter; override it to use more than one execution."""
+        self._run([executable, *self._build_arguments(pdf_path, output_dir)])
+
     def _read_output(self, output_dir: Path) -> tuple[str, Path] | None:
         """Return the Markdown and the folder its image links are relative to."""
         md_file = next(iter(sorted(output_dir.rglob("*.md"))), None)
@@ -63,7 +67,7 @@ class CliBackend(ABC):
         start = time.perf_counter()
         with tempfile.TemporaryDirectory(prefix=f"anypdf2md_{self.name}_") as tmp_dir:
             output_dir = Path(tmp_dir)
-            self._run([executable, *self._build_arguments(pdf_path, output_dir)])
+            self._extract(executable, pdf_path, output_dir)
             output = self._read_output(output_dir)
             if output is None:
                 raise RuntimeError(f"{self.label} produced no Markdown output for {pdf_path.name}")

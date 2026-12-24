@@ -9,6 +9,7 @@ First public version.
 - PDF to Markdown and optional semantic HTML, with MinerU, Docling, and Marker backends.
 - Batch conversion of files and folders, with JSON output for scripts and agents.
 - Exact page markers in the Markdown.
+- Long PDFs are converted in parts that fit the computer's RAM, with a warning when memory is low.
 - `general` document type for reports, books, and other PDFs that are not papers.
 - Plugins: backends, post-processors, metadata extractors, and quality checkers from other packages.
 - Figures, merged-cell tables, LaTeX equations, bibliographic metadata, and a per-page quality report.

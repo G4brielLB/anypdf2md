@@ -207,6 +207,14 @@ def extract_basic_metadata(
     return Metadata(title=title, authors=authors, year=year, doi=doi, keywords=keywords), page_count
 
 
+def count_pages(pdf_path: Path) -> int:
+    """Return the number of pages, or 1 when pypdf cannot read the file."""
+    try:
+        return max(len(PdfReader(str(pdf_path)).pages), 1)
+    except Exception:
+        return 1
+
+
 def build_summary_pages(
     markdown: str,
     page_count: int,

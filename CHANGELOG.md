@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 First public version.
 
 - PDF to Markdown and optional semantic HTML, with MinerU, Docling, and Marker backends.
+- Batch conversion of files and folders, with JSON output for scripts and agents.
+- Exact page markers in the Markdown.
+- `general` document type for reports, books, and other PDFs that are not papers.
+- Plugins: backends, post-processors, metadata extractors, and quality checkers from other packages.
 - Figures, merged-cell tables, LaTeX equations, bibliographic metadata, and a per-page quality report.
 - Optional review by any OpenAI-compatible vision LLM, local by default.
 - Command line, local drag-and-drop Web UI, and macOS app launcher.

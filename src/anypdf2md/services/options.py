@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction
+from anypdf2md.config.settings import AppConfig, DocumentType, NoteMode, PdfAction
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +13,8 @@ class ConversionOptions:
 
     backend: str | None = None
     mode: NoteMode | None = None
+    document_type: DocumentType | None = None
+    page_markers: bool | None = None
     pdf_action: PdfAction | None = None
     compress_pdf: bool | None = None
     export_html: bool | None = None
@@ -28,6 +30,10 @@ class ConversionOptions:
             conversion.backend = self.backend
         if self.mode is not None:
             conversion.default_mode = self.mode
+        if self.document_type is not None:
+            conversion.document_type = self.document_type
+        if self.page_markers is not None:
+            conversion.page_markers = self.page_markers
         if self.pdf_action is not None:
             conversion.pdf_action = self.pdf_action
         if self.compress_pdf is not None:

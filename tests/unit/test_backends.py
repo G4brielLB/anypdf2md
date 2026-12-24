@@ -10,6 +10,7 @@ import pytest
 
 from anypdf2md.backends.common import collect_and_rewrite_figures, extract_basic_metadata
 from anypdf2md.backends.docling import DoclingBackend
+from anypdf2md.backends.docling_converter import DoclingConverter
 from anypdf2md.backends.marker import MarkerBackend
 from anypdf2md.backends.mineru import MinerUBackend
 from anypdf2md.backends.registry import BackendNotAvailableError, BackendRegistry
@@ -26,7 +27,7 @@ def test_docling_figure_linking_replaces_placeholders_and_drops_empty_slots() ->
         filename="fig_p01_01.png",
         caption="Figure 1. Architecture",
     )
-    linked = DoclingBackend._link_figures_in_markdown(raw, [None, fig])
+    linked = DoclingConverter._link_figures_in_markdown(raw, [None, fig])
     assert "<!-- image -->" not in linked
     assert "![Figure 1. Architecture](figures/fig_p01_01.png)" in linked
 
@@ -47,7 +48,7 @@ def test_docling_replaces_only_complex_tables_with_html() -> None:
             has_merged_cells=True,
         ),
     ]
-    updated = DoclingBackend._replace_complex_tables_with_html(body, tables)
+    updated = DoclingConverter._replace_complex_tables_with_html(body, tables)
     assert simple_md in updated
     assert complex_html in updated
     assert complex_md not in updated

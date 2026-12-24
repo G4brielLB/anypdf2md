@@ -23,18 +23,17 @@ flowchart LR
 ## SOLID Design Mapping
 
 - **Single Responsibility (SRP)**:
-  - `src/anypdf2md/backends/`: PDF extraction adapters only (`MinerUBackend`, `DoclingBackend`, `MarkerBackend`).
-  - `src/anypdf2md/postprocess/`: focused document cleaners (`AcademicNoisePostProcessor`, `AcademicStructurePostProcessor`, `FigureAndTablePostProcessor`, `PageAlignmentPostProcessor`).
-  - `src/anypdf2md/metadata/`: local heuristics (`LocalAcademicMetadataExtractor`) separated from optional DOI lookup (`CrossRefDoiMetadataExtractor`).
-  - `src/anypdf2md/quality/`: independent checkers (`ReadingOrderChecker`, `TableQualityChecker`, `FigureCaptionChecker`, `ReferencesChecker`, `FrontmatterQualityChecker`).
+  - `src/anypdf2md/backends/`: PDF extraction adapters only (`MinerUBackend`, `DoclingBackend`, `MarkerBackend`). `CliBackend` holds everything shared by backends that run an external command. `WorkerProcess` runs a Python library (Docling) in a separate process, so a hang can be stopped without losing the batch or the UI.
+  - `src/anypdf2md/postprocess/`: focused document cleaners (`AcademicNoisePostProcessor`, `AcademicStructurePostProcessor`, `FigureAndTablePostProcessor`, `PageAlignmentPostProcessor`, `PageMarkerPostProcessor`).
+  - `src/anypdf2md/metadata/`: local heuristics (`LocalAcademicMetadataExtractor`) separated from optional DOI lookup (`CrossRefDoiMetadataExtractor`), plus `GeneralMetadataExtractor` for documents that are not papers.
+  - `src/anypdf2md/quality/`: independent checkers (`ReadingOrderChecker`, `TableQualityChecker`, `FigureCaptionChecker`, `ReferencesChecker`, `FrontmatterQualityChecker`) and `PageReviewPolicy`, the single rule that flags pages for the report and for `--review`.
   - `src/anypdf2md/llm/`: privacy-guarded client (`OpenAICompatibleClient`), page PNG renderer (`PdfPageImageRenderer`), and selective surgical auditor (`SelectiveVisionLlmReviewer`).
-  - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `FilesystemCitekeyResolver`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `ConversionPipeline`, and `build_pipeline` (`factory.py`).
-  - `src/anypdf2md/ui/`: local-only stdlib HTTP server (`server.py`) and drag-and-drop web UI (`index.html`) strictly bound to `127.0.0.1`, reusing `build_pipeline` directly.
+  - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `FilesystemCitekeyResolver`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `MarkdownReportRenderer`, `ConversionPipeline`, and `build_pipeline` (`factory.py`, which also picks the stages for each document type). `ConversionOptions` and `ConversionOutcome` are the input and output shared by the CLI and the Web UI.
+  - `src/anypdf2md/ui/`: local-only stdlib HTTP server strictly bound to `127.0.0.1`: `handler.py` (routes and request guards), `jobs.py` (background conversions), `status.py`, `multipart.py`, `desktop.py` (Finder), and `index.html`.
   - `scripts/create_macos_app.py`: builds a clickable macOS `AnyPDF2MD.app` launcher bundle with a generated `.icns` icon.
 - **Open/Closed (OCP)**:
-  - Register new backends in `BackendRegistry` without modifying `ConversionPipeline`.
+  - Backends, post-processors, metadata extractors, and quality checkers can come from other installed packages. See [Writing a plugin](#writing-a-plugin).
   - Add a `ModelDiscovery` (`llm/discovery.py`) to support another local server's native model API.
-  - Append new `PostProcessor`, `MetadataExtractor`, or `QualityChecker` implementations directly into the pipeline tuples.
 - **Liskov Substitution (LSP)**:
   - Every `PdfBackend` honors `domain.protocols.PdfBackend` and returns a consistent `Document`.
 - **Interface Segregation (ISP)** & **Dependency Inversion (DIP)**:
@@ -58,6 +57,57 @@ flowchart LR
 
 ---
 
+## Page Numbers
+
+Each built-in backend reports the exact page of its output (MinerU's zip bundle, Marker's paginated output, Docling's page breaks) by inserting `<!-- page: N -->` lines (`page_markers.py`). `PageAlignmentPostProcessor` removes them and fills `Document.pages` and `Document.page_starts`. After metadata extraction and quality checks, `PageMarkerPostProcessor` writes them back.
+
+If a backend does not report pages, they are estimated from the PDF text. Estimates are used for warnings and `--review`, but never written as markers.
+
+---
+
+## Writing a plugin
+
+Publish a package that declares an entry point in one of these groups:
+
+| Group | Called with | Must implement (`domain/protocols.py`) |
+|---|---|---|
+| `anypdf2md.backends` | `ConversionConfig` | `PdfBackend` |
+| `anypdf2md.post_processors` | `AppConfig` | `PostProcessor` |
+| `anypdf2md.metadata_extractors` | `AppConfig` | `MetadataExtractor` |
+| `anypdf2md.quality_checkers` | `AppConfig` | `QualityChecker` |
+
+```toml
+# pyproject.toml of your package
+[project.entry-points."anypdf2md.quality_checkers"]
+units = "my_package:UnitsChecker"
+```
+
+```python
+class UnitsChecker:
+    name = "units"
+
+    def __init__(self, config: AppConfig) -> None: ...
+
+    def check(self, document: Document) -> list[QualityIssue]: ...
+```
+
+Install it in the same environment as `anypdf2md` and enable it in the configuration file:
+
+```toml
+[plugins]
+quality_checkers = ["units"]
+```
+
+Backends are chosen with `--backend <name>` instead. Rules:
+
+- Stages run only when listed in `[plugins]`, after the built-in ones and in the given order.
+- A plugin cannot replace a built-in backend of the same name.
+- Post-processors may receive `<!-- page: N -->` lines and must keep them.
+- Metadata extractors and quality checkers must not change `document.markdown`.
+- Plugins run with your permissions. Keep document content on the machine, or tell users clearly when it leaves.
+
+---
+
 ## Extension Points for Future Phases
 
 The codebase is intentionally prepared for the next planned milestones without carrying speculative runtime overhead today:
@@ -69,8 +119,8 @@ The codebase is intentionally prepared for the next planned milestones without c
 2. **Obsidian Leituras & Dataview Sync**:
    - Delimited blocks (`reading-notes`, `zotero`, `tasks`) ensure re-running `anypdf2md convert` updates only the article body while preserving everything written by hand.
    - Dataview-compatible frontmatter fields (`type`, `status`, `rating`, `project`, `added`, `read_date`, `tags`, `pdf`) are fully configurable via `config.toml` and custom Jinja2 templates.
-3. **Batch Processing & Folder Watcher**:
-   - `ConversionPipeline.run()` is stateless and re-entrant, allowing a future `anypdf2md watch <dir>` or `anypdf2md batch <dir>` command to invoke it directly.
+3. **Folder Watcher**:
+   - `ConversionPipeline.run()` is stateless and re-entrant, allowing a future `anypdf2md watch <dir>` command to invoke it directly, as `convert` already does for several PDFs.
 4. **Open-Source Packaging, MCP Server & Obsidian Plugin**:
    - Core templates (`reading_note.md.j2`, `article_note.md.j2`, `article.html.j2`) and the local UI assets are bundled into the Python wheel, while user overrides via `paths.note_template`, `paths.article_template`, and `paths.html_template` take precedence.
    - Because all domain objects are plain dataclasses and `ConversionPipeline.run()` returns a structured `ConversionResult`, wrapping it in an MCP server or CLI bridge for an Obsidian plugin requires no changes to the core.

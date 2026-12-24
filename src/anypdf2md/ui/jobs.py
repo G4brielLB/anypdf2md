@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from anypdf2md.config.settings import AppConfig, NoteMode, PdfAction, load_config
+from anypdf2md.config.settings import AppConfig, DocumentType, NoteMode, PdfAction, load_config
 from anypdf2md.services.factory import build_pipeline
 from anypdf2md.services.options import ConversionOptions
 from anypdf2md.services.outcome import ConversionOutcome
@@ -33,10 +33,12 @@ class JobRequest:
         reading = _flag("reading_mode")
         mode = None if reading is None else NoteMode.READING if reading else NoteMode.ARTICLE
         pdf_action = fields.get("pdf_action", "")
+        document_type = fields.get("document_type", "")
         return cls(
             options=ConversionOptions(
                 backend=fields.get("backend") or None,
                 mode=mode,
+                document_type=DocumentType(document_type) if document_type else None,
                 pdf_action=PdfAction(pdf_action) if pdf_action else None,
                 compress_pdf=_flag("compress_pdf"),
                 export_html=_flag("export_html"),

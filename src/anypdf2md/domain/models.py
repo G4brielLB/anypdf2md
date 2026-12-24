@@ -135,6 +135,8 @@ class Document:
     metadata: Metadata = field(default_factory=Metadata)
     warnings: list[str] = field(default_factory=list)
     elapsed_seconds: float = 0.0
+    # Offset in `markdown` where each page starts; only filled when the backend reports it exactly
+    page_starts: dict[int, int] = field(default_factory=dict)
 
     @property
     def page_count(self) -> int:

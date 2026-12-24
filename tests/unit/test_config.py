@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -62,3 +63,12 @@ def test_load_missing_explicit_config_raises(tmp_path: Path) -> None:
 def test_remote_llm_host_detection() -> None:
     cfg = AppConfig.model_validate({"llm": {"base_url": "https://api.example.com/v1"}})
     assert cfg.llm.is_local_endpoint() is False
+
+
+def test_example_config_documents_every_setting_with_its_default() -> None:
+    example = Path(__file__).resolve().parents[2] / "config.example.toml"
+    raw = tomllib.loads(example.read_text(encoding="utf-8"))
+    defaults = AppConfig()
+    assert AppConfig.model_validate(raw) == defaults
+    for section, values in defaults.model_dump().items():
+        assert set(raw[section]) == set(values), section

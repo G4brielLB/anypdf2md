@@ -24,6 +24,6 @@ uv run pytest
 - Never commit copyrighted or confidential PDFs, personal paths, or API keys.
 - Keep document content local by default. See [SECURITY.md](SECURITY.md).
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`...).
-- See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how to add a backend, a checker, or a model discovery.
+- See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organized and how to write a plugin (backend, post-processor, metadata extractor, or quality checker).
 
 Contributions are licensed under the [AGPL-3.0-or-later](LICENSE).

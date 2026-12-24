@@ -24,6 +24,11 @@ backend = "mineru"
 fallback_backends = ["docling"]
 # Default note mode: "article" (clean reference without reading sections) | "reading" (Obsidian Leituras)
 default_mode = "article"
+# What the PDFs are: "paper" (citekeys, DOI lookup, reference checks) | "general" (reports, books,
+# projects: folders named after the file, no DOI lookup, no paper-only warnings)
+document_type = "paper"
+# Write "<!-- page: N -->" where each PDF page starts, so agents can cite pages
+page_markers = true
 # How to handle the source PDF inside <citekey>/: "copy" | "symlink" | "none"
 pdf_action = "copy"
 # Compress the copied PDF losslessly (when possible) before saving it to the vault
@@ -46,6 +51,7 @@ mineru_tier = ""
 marker_cmd = "marker_single"
 # Marker conversion mode: "auto" | "fast" | "balanced" | "accurate"
 marker_mode = "balanced"
+# A conversion that takes longer than this is stopped and reported as an error
 backend_timeout_seconds = 600
 
 [citekey]
@@ -65,10 +71,25 @@ doi_timeout_seconds = 5.0
 [note]
 # Default Dataview-friendly frontmatter values
 default_type = "article"
+# Used instead of default_type when document_type = "general"
+general_type = "document"
 default_status = "a-ler"
-default_tags = ["leitura/artigo"]
+default_tags = []
+# Tags added only in reading mode
+reading_tags = ["leitura/artigo"]
 # Extra custom frontmatter key/value pairs merged into generated notes
 extra_frontmatter = {}
+
+[quality]
+# Pages below this confidence (0 to 1) are flagged in the report and sent to --review
+low_confidence_threshold = 0.85
+
+[plugins]
+# Extensions from other installed packages, by name. Nothing runs unless listed here.
+# They are code running on your machine: install only packages you trust.
+post_processors = []
+metadata_extractors = []
+quality_checkers = []
 
 [llm]
 # Optional LLM review (--review) via any OpenAI-compatible vision API.

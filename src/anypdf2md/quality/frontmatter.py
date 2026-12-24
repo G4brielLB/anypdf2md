@@ -15,6 +15,9 @@ _REQUIRED_FRONTMATTER_KEYS: tuple[str, ...] = ("type", "citekey", "title")
 class FrontmatterQualityChecker:
     """Checks that metadata required for Obsidian Dataview frontmatter is complete and valid."""
 
+    def __init__(self, *, require_bibliography: bool = True) -> None:
+        self._require_bibliography = require_bibliography
+
     @property
     def name(self) -> str:
         return "frontmatter"
@@ -44,7 +47,7 @@ class FrontmatterQualityChecker:
                 )
             )
 
-        if not meta.authors:
+        if self._require_bibliography and not meta.authors:
             issues.append(
                 QualityIssue(
                     code="MISSING_AUTHORS",
@@ -55,7 +58,7 @@ class FrontmatterQualityChecker:
                 )
             )
 
-        if meta.year is None:
+        if self._require_bibliography and meta.year is None:
             issues.append(
                 QualityIssue(
                     code="MISSING_YEAR",

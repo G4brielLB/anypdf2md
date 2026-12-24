@@ -53,6 +53,7 @@ def collect_status(cfg: AppConfig) -> dict[str, Any]:
         "defaults": {
             "backend": cfg.conversion.backend,
             "reading_mode": cfg.conversion.default_mode == NoteMode.READING,
+            "document_type": cfg.conversion.document_type.value,
             "export_html": cfg.conversion.export_html,
             "review": cfg.llm.enabled,
             "fetch_doi": cfg.metadata.fetch_doi,

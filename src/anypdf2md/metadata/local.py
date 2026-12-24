@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from anypdf2md.domain.models import Document, Metadata
+from anypdf2md.metadata.title import resolve_title
 from anypdf2md.text_patterns import DOI_RE, YEAR_RE
 
 _KEYWORDS_RE = re.compile(
@@ -19,11 +20,6 @@ _ABSTRACT_SECTION_RE = re.compile(
 _INLINE_ABSTRACT_RE = re.compile(
     r"(?:^|\n)(?:\*\*|__)?(?:Abstract|Resumo)(?:\*\*|__)?\s*[:\u2014\u2013.-]\s*(.+?)(?=\n\n|\Z)",
     re.IGNORECASE | re.DOTALL,
-)
-_GENERIC_TITLE_RE = re.compile(
-    r"^(?:microsoft\s+word|untitled|document|paper|article|slide|powerpoint|tex\s+output|"
-    r"[a-z]+-\d+-\d+)",
-    re.IGNORECASE,
 )
 _SUPERSCRIPT_RE = re.compile(r"<sup>.*?</sup>|\$\s*\^.*?\$", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
@@ -48,10 +44,7 @@ class LocalAcademicMetadataExtractor:
         meta = document.metadata
         md = document.markdown
 
-        if self._needs_better_title(meta.title, document.source_pdf.stem):
-            inferred_title = self._extract_title(document)
-            if inferred_title:
-                meta.title = inferred_title
+        meta.title = resolve_title(document)
 
         if not meta.doi:
             doi = self._extract_doi(md)
@@ -75,28 +68,6 @@ class LocalAcademicMetadataExtractor:
             meta.year = self._extract_year(md, document.source_pdf.stem)
 
         return meta
-
-    @staticmethod
-    def _needs_better_title(current_title: str, pdf_stem: str) -> bool:
-        cleaned = current_title.strip()
-        if not cleaned or cleaned == pdf_stem:
-            return True
-        if _GENERIC_TITLE_RE.match(cleaned):
-            return True
-        return cleaned.lower().endswith((".pdf", ".doc", ".docx", ".tex"))
-
-    @staticmethod
-    def _extract_title(document: Document) -> str:
-        skip_titles = {"abstract", "introduction", "resumo", "contents", "table of contents"}
-        for sec in document.sections[:5]:
-            candidate = sec.title.strip()
-            if (
-                len(candidate) >= 10
-                and candidate.lower().rstrip(".:") not in skip_titles
-                and not re.match(r"^\d+\.?\s+", candidate)
-            ):
-                return candidate
-        return document.metadata.title or document.source_pdf.stem
 
     @staticmethod
     def _extract_doi(markdown: str) -> str:

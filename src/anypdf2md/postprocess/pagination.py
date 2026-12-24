@@ -1,4 +1,4 @@
-"""Aligns consolidated backend Markdown onto per-page slices using pypdf text anchors."""
+"""Splits document-level Markdown into pages, exactly when possible and estimated otherwise."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Document, Page
+from anypdf2md.page_markers import insert_page_markers, split_page_markers
 from anypdf2md.text_patterns import MATH_RE
 
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]{3,}")
@@ -18,9 +19,9 @@ _FIGURE_HINT_RE = re.compile(r"!\[[^\]]*\]\(figures/[^)]+\)")
 class PageAlignmentPostProcessor:
     """Populates per-page Markdown slices and page numbers for sections, tables, and figures.
 
-    When a backend (like MinerU or Marker) returns a single document-level Markdown stream,
-    this post-processor maps each PDF page's opening text anchors onto the Markdown so quality
-    checkers (Phase 4) and selective LLM vision review (Phase 5) can reference exact pages.
+    Page markers written by the backend are exact and take precedence. Without them, the opening
+    words of each PDF page are searched in the Markdown, which is good enough for quality checks
+    and `--review` but not for citing pages.
     """
 
     @property
@@ -33,6 +34,17 @@ class PageAlignmentPostProcessor:
 
         pdf_page_texts = self._read_pdf_page_texts(document.source_pdf)
         page_count = len(pdf_page_texts) if pdf_page_texts else max(document.page_count, 1)
+
+        clean, exact_pages, page_starts = split_page_markers(document.markdown)
+        if exact_pages:
+            document.markdown = clean
+            document.page_starts = page_starts
+            document.pages = [
+                self._build_page(number, exact_pages.get(number, ""))
+                for number in range(1, max(page_count, *exact_pages) + 1)
+            ]
+            self._assign_element_page_numbers(document)
+            return document
 
         needs_alignment = len(document.pages) != page_count or (
             page_count > 1 and sum(1 for p in document.pages if p.markdown.strip()) <= 1
@@ -166,3 +178,16 @@ class PageAlignmentPostProcessor:
         for tbl in document.tables:
             probe = (tbl.html or tbl.markdown).strip()[:120]
             tbl.page_number = _locate(probe, fallback=tbl.page_number)
+
+
+class PageMarkerPostProcessor:
+    """Writes the page markers in the final Markdown. Must run after everything that reads it."""
+
+    @property
+    def name(self) -> str:
+        return "page-markers"
+
+    def process(self, document: Document) -> Document:
+        document.markdown = insert_page_markers(document.markdown, document.page_starts)
+        document.page_starts = {}
+        return document

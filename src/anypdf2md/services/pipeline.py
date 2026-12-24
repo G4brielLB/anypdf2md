@@ -35,6 +35,7 @@ class ConversionPipeline:
         post_processors: Sequence[PostProcessor] = (),
         metadata_extractors: Sequence[MetadataExtractor] = (),
         quality_checkers: Sequence[QualityChecker] = (),
+        finalizers: Sequence[PostProcessor] = (),
         note_validator: NoteValidator | None = None,
         llm_reviewer: LlmReviewer | None = None,
         html_renderer: HtmlRenderer | None = None,
@@ -48,6 +49,7 @@ class ConversionPipeline:
         self._post_processors = list(post_processors)
         self._metadata_extractors = list(metadata_extractors)
         self._quality_checkers = list(quality_checkers)
+        self._finalizers = list(finalizers)
         self._note_validator = note_validator
         self._llm_reviewer = llm_reviewer
         self._html_renderer = html_renderer
@@ -80,6 +82,9 @@ class ConversionPipeline:
         issues: list[QualityIssue] = []
         for checker in self._quality_checkers:
             issues.extend(checker.check(document))
+
+        for finalizer in self._finalizers:
+            document = finalizer.process(document)
 
         review_edits: list[ReviewEdit] = []
         reviewed_by_llm = False

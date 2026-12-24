@@ -2,25 +2,31 @@
 
 from __future__ import annotations
 
+import sys
+from contextlib import nullcontext, redirect_stdout
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table as RichTable
 
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
-from anypdf2md.config.settings import NoteMode, PdfAction, load_config
-from anypdf2md.domain.models import IssueSeverity
+from anypdf2md.cli.output import batch_json, print_outcome
+from anypdf2md.config.settings import DocumentType, NoteMode, PdfAction, load_config
 from anypdf2md.llm import (
     LlmConnectionError,
     OpenAICompatibleClient,
     PrivacyViolationError,
 )
 from anypdf2md.plugins import PluginError
+from anypdf2md.services.batch import collect_pdfs
 from anypdf2md.services.factory import build_pipeline
 from anypdf2md.services.options import ConversionOptions
+from anypdf2md.services.outcome import ConversionOutcome, OutcomeStatus
 from anypdf2md.ui import run_ui_server
 
 app = typer.Typer(
@@ -50,7 +56,7 @@ def main(
 
 @app.command()
 def convert(
-    pdf: Annotated[Path, typer.Argument(help="Path to the input PDF file.")],
+    pdfs: Annotated[list[Path], typer.Argument(help="PDF files or folders containing PDFs.")],
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Override output root directory."),
@@ -65,9 +71,32 @@ def convert(
         Path | None,
         typer.Option("--config", "-c", help="Path to TOML configuration file."),
     ] = None,
+    recursive: Annotated[
+        bool,
+        typer.Option("--recursive", "-r", help="Also look for PDFs inside subfolders."),
+    ] = False,
+    document_type: Annotated[
+        DocumentType | None,
+        typer.Option(
+            "--type",
+            "-t",
+            help="'paper' uses citekeys and DOI; 'general' (reports, books, ...) uses file names.",
+        ),
+    ] = None,
+    page_markers: Annotated[
+        bool | None,
+        typer.Option(
+            "--page-markers/--no-page-markers",
+            help="Write '<!-- page: N -->' where each PDF page starts.",
+        ),
+    ] = None,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Print one JSON object to stdout; progress goes to stderr."),
+    ] = False,
     citekey: Annotated[
         str | None,
-        typer.Option("--citekey", help="Explicit citekey override."),
+        typer.Option("--citekey", help="Explicit citekey override (single PDF only)."),
     ] = None,
     pdf_action: Annotated[
         PdfAction | None,
@@ -111,63 +140,68 @@ def convert(
         ),
     ] = None,
 ) -> None:
-    """Convert a single PDF into Markdown (clean document or Obsidian reading note)."""
+    """Convert PDFs into Markdown (clean documents or Obsidian reading notes)."""
+    log = Console(stderr=True) if json_output else console
+    options = ConversionOptions(
+        backend=backend,
+        mode=None if leitura is None else NoteMode.READING if leitura else NoteMode.ARTICLE,
+        document_type=document_type,
+        page_markers=page_markers,
+        pdf_action=pdf_action,
+        compress_pdf=False if no_compress else None,
+        export_html=html,
+        fetch_doi=fetch_doi,
+        review=review,
+        llm_model=llm_model,
+    )
     try:
-        options = ConversionOptions(
-            backend=backend,
-            mode=None if leitura is None else NoteMode.READING if leitura else NoteMode.ARTICLE,
-            pdf_action=pdf_action,
-            compress_pdf=False if no_compress else None,
-            export_html=html,
-            fetch_doi=fetch_doi,
-            review=review,
-            llm_model=llm_model,
-        )
+        sources = collect_pdfs(pdfs, recursive=recursive)
+        if not sources:
+            raise ValueError("No PDF files found.")
+        if citekey is not None and len(sources) > 1:
+            raise ValueError("--citekey can only be used with a single PDF.")
         cfg = options.apply_to(load_config(config_file))
-        pipeline = build_pipeline(cfg, on_progress=lambda msg: console.print(f"  [dim]{msg}[/dim]"))
-        result = pipeline.run(
-            pdf,
-            output_root=output,
-            review=cfg.llm.enabled,
-            export_html=cfg.conversion.export_html,
-            citekey_override=citekey,
+        pipeline = build_pipeline(
+            cfg, on_progress=lambda msg: log.print(f"  [dim]{escape(msg)}[/dim]")
         )
     except (
-        FileNotFoundError,
+        OSError,
         BackendNotAvailableError,
-        KeyError,
         ValueError,
         PrivacyViolationError,
         LlmConnectionError,
         PluginError,
     ) as exc:
-        console.print(f"[red]Error:[/red] {exc}")
+        if json_output:
+            typer.echo(batch_json([], error=str(exc)))
+        log.print(f"[red]Error:[/red] {escape(str(exc))}")
         raise typer.Exit(code=1) from exc
 
-    console.print(f"[green]Converted[/green] [bold]{pdf.name}[/bold] -> {result.output_dir}")
-    console.print(
-        f"  backend={result.document.backend_name} | pages={result.document.page_count} | "
-        f"tables={len(result.document.tables)} | figures={len(result.document.figures)} | "
-        f"time={result.document.elapsed_seconds:.2f}s"
-    )
-    if result.pdf_original_bytes > 0 and result.pdf_final_bytes > 0:
-        saved_pct = (
-            (result.pdf_original_bytes - result.pdf_final_bytes) / result.pdf_original_bytes * 100.0
-        )
-        console.print(
-            f"  pdf={result.pdf_original_bytes / 1024:.1f} KB -> "
-            f"{result.pdf_final_bytes / 1024:.1f} KB ({saved_pct:.1f}% saved)"
-        )
-    err_n = sum(1 for i in result.issues if i.severity == IssueSeverity.ERROR)
-    warn_n = sum(1 for i in result.issues if i.severity == IssueSeverity.WARNING)
-    info_n = sum(1 for i in result.issues if i.severity == IssueSeverity.INFO)
-    console.print(f"  issues: {err_n} error(s), {warn_n} warning(s), {info_n} info")
-    if result.reviewed_by_llm:
-        console.print(f"  review: {len(result.review_edits)} surgical edit(s) applied")
-    console.print(f"  note:   {result.note_path}")
-    if result.html_path is not None:
-        console.print(f"  html:   {result.html_path}")
-    console.print(f"  report: {result.report_path}")
+    outcomes = [ConversionOutcome(filename=pdf.name, source_pdf=str(pdf)) for pdf in sources]
+    for number, outcome in enumerate(outcomes, start=1):
+        if len(outcomes) > 1:
+            log.print(f"[dim]\\[{number}/{len(outcomes)}][/dim] {escape(outcome.filename)}")
+        # Backends may print; stdout must stay valid JSON
+        with redirect_stdout(sys.stderr) if json_output else nullcontext():
+            result = outcome.record(
+                partial(
+                    pipeline.run,
+                    Path(outcome.source_pdf),
+                    output_root=output,
+                    review=cfg.llm.enabled,
+                    export_html=cfg.conversion.export_html,
+                    citekey_override=citekey,
+                )
+            )
+        print_outcome(log, outcome, result)
+
+    if json_output:
+        typer.echo(batch_json(outcomes))
+    failed = sum(outcome.status == OutcomeStatus.ERROR for outcome in outcomes)
+    if len(outcomes) > 1:
+        log.print(f"[bold]{len(outcomes) - failed} converted, {failed} failed[/bold]")
+    if failed:
+        raise typer.Exit(code=1)
 
 
 @app.command()

@@ -26,6 +26,13 @@ class NoteMode(StrEnum):
     READING = "reading"
 
 
+class DocumentType(StrEnum):
+    """What the PDF is, which decides folder names, metadata, and quality checks."""
+
+    PAPER = "paper"
+    GENERAL = "general"
+
+
 class PathsConfig(BaseModel):
     """Filesystem locations for default output, Obsidian vault, and templates."""
 
@@ -65,6 +72,8 @@ class ConversionConfig(BaseModel):
     backend: str = "mineru"
     fallback_backends: list[str] = Field(default_factory=lambda: ["docling"])
     default_mode: NoteMode = NoteMode.ARTICLE
+    document_type: DocumentType = DocumentType.PAPER
+    page_markers: bool = True
     pdf_action: PdfAction = PdfAction.COPY
     compress_pdf: bool = True
     export_html: bool = False
@@ -99,6 +108,8 @@ class NoteConfig(BaseModel):
     """Dataview-friendly frontmatter defaults."""
 
     default_type: str = "article"
+    # Replaces default_type when document_type is "general"
+    general_type: str = "document"
     default_status: str = "a-ler"
     default_tags: list[str] = Field(default_factory=list)
     # Only used in reading mode

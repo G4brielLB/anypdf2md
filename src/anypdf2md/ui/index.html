@@ -220,7 +220,7 @@
     <header>
       <div>
         <h1>anypdf2md</h1>
-        <p class="subtitle">Conversor acadêmico PDF → Markdown 100% local</p>
+        <p class="subtitle">Conversor local de PDF para Markdown e HTML</p>
       </div>
       <div id="llmStatus" class="pill"><span class="dot warn"></span>Verificando LLM...</div>
     </header>
@@ -257,6 +257,13 @@
         <div class="field">
           <label for="backend">Backend de conversão</label>
           <select id="backend"></select>
+        </div>
+        <div class="field">
+          <label for="documentType">Tipo de documento</label>
+          <select id="documentType">
+            <option value="paper">Artigo científico</option>
+            <option value="general">Documento geral (relatório, livro, projeto…)</option>
+          </select>
         </div>
         <div class="field">
           <label for="pdfAction">PDF original na pasta</label>
@@ -324,6 +331,7 @@
       }
 
       $("readingMode").checked = Boolean(data.defaults.reading_mode);
+      $("documentType").value = data.defaults.document_type;
       $("exportHtml").checked = Boolean(data.defaults.export_html);
       $("enableReview").checked = Boolean(data.defaults.review);
       $("fetchDoi").checked = Boolean(data.defaults.fetch_doi);
@@ -532,6 +540,7 @@
       fd.append("reading_mode", String($("readingMode").checked));
       fd.append("output_dir", $("outputDir").value.trim());
       fd.append("backend", $("backend").value);
+      fd.append("document_type", $("documentType").value);
       fd.append("export_html", String($("exportHtml").checked));
       fd.append("review", String($("enableReview").checked));
       fd.append("fetch_doi", String($("fetchDoi").checked));

@@ -14,7 +14,15 @@ from anypdf2md.services.file_hash import sha256_of_file
 
 
 class FilesystemCitekeyResolver:
-    """Reuses a citekey for the same paper and suffixes it (`a`, `b`, ...) for a different one."""
+    """Reuses a citekey for the same paper and suffixes it (`a`, `b`, ...) for a different one.
+
+    General documents often share a title ("Monthly report"), so with `match_bibliography=False`
+    only identical files count as the same document.
+    """
+
+    def __init__(self, *, match_bibliography: bool = True, separator: str = "") -> None:
+        self._match_bibliography = match_bibliography
+        self._separator = separator
 
     def resolve(
         self,
@@ -33,23 +41,21 @@ class FilesystemCitekeyResolver:
                 return candidate
         raise AssertionError("unreachable: candidate citekeys are unbounded")
 
-    @staticmethod
-    def _candidates(citekey: str) -> Iterator[str]:
+    def _candidates(self, citekey: str) -> Iterator[str]:
         yield citekey
         for number in count(1):
             suffix = ""
             while number > 0:
                 number, remainder = divmod(number - 1, 26)
                 suffix = chr(ord("a") + remainder) + suffix
-            yield f"{citekey}{suffix}"
+            yield f"{citekey}{self._separator}{suffix}"
 
     @staticmethod
     def _holds_article(article_dir: Path, citekey: str) -> bool:
         return (article_dir / f"{citekey}.md").exists() or (article_dir / "meta.json").exists()
 
-    @classmethod
     def _is_same_paper(
-        cls,
+        self,
         article_dir: Path,
         metadata: Metadata,
         source_pdf: Path,
@@ -58,9 +64,11 @@ class FilesystemCitekeyResolver:
         if source_pdf.resolve().parent == article_dir.resolve():
             return True
 
-        stored = cls._read_meta(article_dir / "meta.json")
+        stored = self._read_meta(article_dir / "meta.json")
         if source_hash and stored.get("source_sha256") == source_hash:
             return True
+        if not self._match_bibliography:
+            return False
 
         raw_bib = stored.get("metadata")
         bib: dict[str, Any] = raw_bib if isinstance(raw_bib, dict) else {}
@@ -69,8 +77,8 @@ class FilesystemCitekeyResolver:
         if old_doi and new_doi:
             return old_doi == new_doi
 
-        old_title = cls._normalize_title(str(bib.get("title") or ""))
-        return bool(old_title) and old_title == cls._normalize_title(metadata.title)
+        old_title = self._normalize_title(str(bib.get("title") or ""))
+        return bool(old_title) and old_title == self._normalize_title(metadata.title)
 
     @staticmethod
     def _read_meta(meta_path: Path) -> dict[str, Any]:

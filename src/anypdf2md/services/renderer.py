@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from anypdf2md.config.settings import NoteConfig, NoteMode, PathsConfig, PdfAction
+from anypdf2md.config.settings import DocumentType, NoteConfig, NoteMode, PathsConfig, PdfAction
 from anypdf2md.domain.models import Document
 
 _PRESERVED_BLOCKS: tuple[str, ...] = (
@@ -30,11 +30,13 @@ class JinjaNoteRenderer:
         pdf_action: PdfAction = PdfAction.COPY,
         *,
         mode: NoteMode = NoteMode.READING,
+        document_type: DocumentType = DocumentType.PAPER,
     ) -> None:
         self._note_config = note_config
         self._paths_config = paths_config
         self._pdf_action = pdf_action
         self._mode = mode
+        self._document_type = document_type
 
     def render(
         self,
@@ -124,7 +126,9 @@ class JinjaNoteRenderer:
         pdf_link = f"[[{citekey}.pdf]]" if self._pdf_action != PdfAction.NONE else ""
 
         frontmatter: dict[str, Any] = {
-            "type": self._note_config.default_type,
+            "type": self._note_config.default_type
+            if self._document_type == DocumentType.PAPER
+            else self._note_config.general_type,
             "citekey": citekey,
             "title": title,
             "authors": list(meta.authors),

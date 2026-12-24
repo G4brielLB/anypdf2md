@@ -1,3 +1,3 @@
-"""anypdf2md: 100% local academic PDF-to-Markdown converter for Obsidian."""
+"""anypdf2md: local-first PDF to Markdown and HTML converter for LLMs, agents, and Obsidian."""
 
 __version__ = "0.1.0"

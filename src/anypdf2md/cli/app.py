@@ -24,7 +24,7 @@ from anypdf2md.ui import run_ui_server
 
 app = typer.Typer(
     name="anypdf2md",
-    help="100% local academic PDF-to-Markdown converter tailored for Obsidian.",
+    help="Local-first PDF to Markdown and HTML converter for LLMs, agents, and Obsidian.",
     no_args_is_help=True,
 )
 config_app = typer.Typer(help="Inspect active configuration.")
@@ -124,7 +124,7 @@ def convert(
         ),
     ] = None,
 ) -> None:
-    """Convert a single PDF paper into Markdown (reference article or Obsidian reading note)."""
+    """Convert a single PDF into Markdown (clean document or Obsidian reading note)."""
     try:
         cfg = load_config(config_file)
         if pdf_action is not None:

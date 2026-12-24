@@ -23,7 +23,7 @@ tests/samples/**/*.pdf
 !tests/samples/.gitkeep
 output/
 benchmark-results/
-AnyPDF2MD.app/
+*.app/
 
 # OS / Editors
 .DS_Store

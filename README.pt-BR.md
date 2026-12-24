@@ -17,6 +17,16 @@ Converte **qualquer PDF** em Markdown limpo (e, se você quiser, HTML5 semântic
 
 As linhas que não são de artigos vêm da leitura de 14 amostras públicas (cerca de 130 páginas), conferidas página a página ou contra o texto do PDF, a maioria em português. É uma conferência, não uma medição formal. Quando o MinerU deixa de fora um texto que existe no PDF, o `anypdf2md` o coloca de volta, ou guarda uma imagem dele, e avisa no relatório. **Confira sempre o original antes de usar uma dose, uma medida ou um prazo legal.**
 
+## É a ferramenta certa?
+
+**Use o `anypdf2md` se** você quer um artigo, ou uma pasta deles, pronto para uma LLM ou para o Obsidian: marcação de páginas, figuras em arquivos, citekeys, metadados e um relatório do que conferir.
+
+**Use outra se:**
+
+- Só precisa do texto simples de PDFs digitais: o [PyMuPDF4LLM](https://github.com/pymupdf/pymupdf4llm) é muito mais rápido.
+- Precisa de Word, PowerPoint ou outros formatos: [Docling](https://github.com/docling-project/docling) ou [MarkItDown](https://github.com/microsoft/markitdown).
+- Quer só a extração bruta ou uma biblioteca Python: use [MinerU](https://github.com/opendatalab/MinerU), Docling ou Marker diretamente.
+
 ## Comparação
 
 Cinco papers de acesso aberto (92 páginas), avaliados contra o HTML oficial do arXiv, mais um paper convertido em imagem para simular um escaneado. Apple M6, configurações padrão, um PDF por execução, incluindo o tempo de inicialização.
@@ -30,15 +40,16 @@ Cinco papers de acesso aberto (92 páginas), avaliados contra o HTML oficial do 
 | PyMuPDF4LLM | 99,0% | 93,3% | 0% | 0% | **0,2** |
 
 - **A precisão da extração vem do MinerU.** O `anypdf2md` acrescenta limpeza, figuras em arquivos, metadados, relatório de qualidade e revisão.
-- **Para texto digital simples, ferramentas mais rápidas bastam.** A diferença aparece em equações e escaneados.
+- **Para texto digital simples, ferramentas mais rápidas bastam.** A diferença aparece em equações e, nos escaneados, para ferramentas sem OCR.
+- **Escaneados são mais lentos com o MinerU.** Os tempos acima são dos papers digitais. O escaneado levou 7,6 segundos por página com o MinerU, 1,7 com o Docling e 0,6 com o Marker.
 - **A contagem de tokens é parecida** (88 mil a 97 mil nos cinco papers) quando se ignoram as imagens. O Markdown padrão do MinerU embute as imagens em base64, o que somaria cerca de 2,4 milhões de tokens. O `anypdf2md` as salva em arquivos.
 
 É um teste pequeno, feito pelo autor do projeto, com 26 equações e 267 linhas de tabela. O Docling decodifica equações com uma opção que vem desligada. Veja [método, versões e resultados por paper](benchmarks/README.md).
 
 > **Privacidade por padrão**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina, a menos que você autorize explicitamente uma API externa para o `--review`.
-> - A conversão (layout, 2 colunas, tabelas, equações LaTeX, figuras e OCR) roda na sua máquina. A internet só é usada para baixar os modelos na primeira vez.
+> - A conversão (layout, 2 colunas, tabelas, equações LaTeX, figuras e OCR) roda na sua máquina. A internet é usada para baixar os modelos na primeira vez e, em artigos, para consultar o DOI (veja abaixo).
 > - A revisão opcional com visão (`--review`) usa um servidor local (LM Studio, Ollama ou compatível com OpenAI). O código bloqueia hosts remotos por padrão; só com `allow_remote_host = true` as páginas sinalizadas podem ir para uma API externa, com aviso no relatório.
-> - O enriquecimento bibliográfico opcional por DOI (CrossRef) envia **apenas** o identificador DOI e é 100% *fail-safe* (nunca interrompe a conversão se offline ou indisponível).
+> - A consulta por DOI (CrossRef), ligada por padrão em artigos e desligada com `--no-fetch-doi`, envia **apenas** o identificador DOI e é 100% *fail-safe* (nunca interrompe a conversão se offline ou indisponível).
 
 ---
 
@@ -93,7 +104,13 @@ anypdf2md convert relatorio.pdf --type general
 
 ## Requisitos e Instalação
 
-Requer **Python 3.12** e [`uv`](https://docs.astral.sh/uv/).
+Você precisa de:
+
+- [`uv`](https://docs.astral.sh/uv/getting-started/installation/), que instala o Python certo (3.12) para você.
+- Cerca de 4 GB livres em disco para o MinerU e seus modelos.
+- 8 GB de RAM ou mais. Veja [Memória](#memória).
+
+Desenvolvido e testado no macOS (Apple Silicon). No Linux, os testes passam e um paper real foi convertido sem placa de vídeo. No Windows só há testes automáticos por enquanto, então [relatos são bem-vindos](https://github.com/G4brielLB/anypdf2md/issues).
 
 ```bash
 # 1. Instalar o anypdf2md
@@ -107,7 +124,7 @@ mineru-kit models download --tier standard --source huggingface
 uv tool install --python 3.12 marker-pdf
 ```
 
-Verifique se os backends estão disponíveis:
+Se o terminal não encontrar o `anypdf2md`, rode `uv tool update-shell` e abra outro terminal. Verifique se os backends estão disponíveis:
 
 ```bash
 anypdf2md backends
@@ -128,7 +145,7 @@ O MinerU, backend padrão, precisa de cerca de 4 GB só para carregar os modelos
 | 8 GB | Apertado: feche outros programas e espere lentidão se faltar memória | 10 páginas |
 | Menos de 8 GB | Não recomendado. Tente `--backend marker`, mais leve e menos preciso em equações | |
 
-Só um Mac de 32 GB foi testado. Nele, um PDF de 108 páginas chegou a 7,8 GB inteiro e a 4,8 GB com o limite de um computador de 8 GB. As outras linhas são estimativas, então [relatos de outros computadores](https://github.com/G4brielLB/anypdf2md/issues) são bem-vindos.
+Testado em um Mac de 32 GB, onde um PDF de 108 páginas chegou a 7,8 GB inteiro e a 4,8 GB com o limite de um computador de 8 GB, e em um contêiner Linux limitado a 7,5 GB, onde um paper de 9 páginas chegou a 5,7 GB e levou 61 segundos sem placa de vídeo. As outras linhas são estimativas, então [relatos de outros computadores](https://github.com/G4brielLB/anypdf2md/issues) são bem-vindos.
 
 - O terminal, o log da interface gráfica e o campo `notices` do JSON avisam quando um PDF é dividido ou a memória livre parece pouca.
 - **Placa de vídeo dedicada:** o cálculo considera a RAM, não a memória da placa. O MinerU pede 8 GB de VRAM no nível padrão. Com 4 GB, use `mineru_tier = "basic"`.
@@ -136,17 +153,11 @@ Só um Mac de 32 GB foi testado. Nele, um PDF de 108 páginas chegou a 7,8 GB in
 
 ---
 
-## Configuração (`config.local.toml`)
+## Configuração
 
 Nada é fixo no código — caminhos, backends, citekey, frontmatter, templates e LLM vêm do arquivo TOML.
 
-Crie sua configuração pessoal (já ignorada pelo `.gitignore`):
-
-```bash
-cp config.example.toml config.local.toml
-```
-
-Você só precisa preencher o que quiser sobrescrever (os demais valores usam os padrões de [config.example.toml](config.example.toml)):
+Crie o arquivo `~/.config/anypdf2md/config.toml` (no Windows, `%APPDATA%\anypdf2md\config.toml`), ou passe outro com `--config <arquivo>`. Por segurança, um `config.toml` na pasta atual não é carregado sozinho: ele poderia vir de outra pessoa e escolher quais programas rodar. Você só precisa preencher o que quiser sobrescrever (os demais valores usam os padrões de [config.example.toml](config.example.toml)):
 
 ```toml
 [paths]
@@ -177,7 +188,7 @@ max_upload_mb = 1024            # limite total por lote na interface gráfica
 > **Dica macOS (iCloud Drive)**: no TOML entre aspas, use o caminho **sem** barras invertidas (`\`):
 > `"/Users/<voce>/Library/Mobile Documents/iCloud~md~obsidian/Documents/MeuVault"`.
 
-Ordem de busca automática da configuração: `--config <arquivo>` → `./config.local.toml` → `./config.toml` → padrões embutidos.
+Ordem de busca da configuração: `--config <arquivo>` → `~/.config/anypdf2md/config.toml` → padrões embutidos.
 
 ---
 
@@ -188,10 +199,10 @@ Ordem de busca automática da configuração: `--config <arquivo>` → `./config
 Para subir a interface local (`http://127.0.0.1:8765`, 100% offline):
 
 ```bash
-uv run anypdf2md ui
+anypdf2md ui
 ```
 
-**Sem abrir o terminal (ícone clicável no macOS):**
+**Sem abrir o terminal (ícone clicável no macOS).** Precisa do código: clone o repositório, entre na pasta e rode `uv sync` antes.
 
 ```bash
 # Gera AnyPDF2MD.app na pasta atual (ou passe --dest /Applications)
@@ -210,27 +221,27 @@ Arraste `AnyPDF2MD.app` para o **Dock** ou para `/Applications`. Ao clicar, ele 
 
 ```bash
 # Modo padrão (fundamentação teórica limpa, sem seções de diário de leitura)
-uv run anypdf2md convert artigo.pdf --output ~/Documentos/Pesquisa/Referencias
+anypdf2md convert artigo.pdf --output ~/Documentos/Pesquisa/Referencias
 
 # Modo Leitura (nota completa Dataview + Zotero + Tarefas direto no vault Obsidian)
-uv run anypdf2md convert artigo.pdf --leitura
+anypdf2md convert artigo.pdf --leitura
 
 # Gerar também HTML5 semântico offline (<citekey>.html)
-uv run anypdf2md convert artigo.pdf --html
+anypdf2md convert artigo.pdf --html
 
 # Revisão seletiva com LLM + HTML + Leitura no Obsidian
-uv run anypdf2md convert artigo.pdf --leitura --review --html
+anypdf2md convert artigo.pdf --leitura --review --html
 
 # Usar Docling (mais rápido em PDFs sem equações) e desativar consulta DOI
-uv run anypdf2md convert artigo.pdf --backend docling --no-fetch-doi
+anypdf2md convert artigo.pdf --backend docling --no-fetch-doi
 
 # Comparar backends lado a lado em PDFs de amostra
-uv run anypdf2md compare tests/samples/artigo1.pdf --backends mineru,docling,marker
+anypdf2md compare artigo.pdf --backends mineru,docling,marker
 
 # Diagnóstico rápido
-uv run anypdf2md backends       # Status de mineru, docling e marker
-uv run anypdf2md llm check      # Testa o servidor LLM e exibe modelo autodetectado
-uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JSON
+anypdf2md backends       # Status de mineru, docling e marker
+anypdf2md llm check      # Testa o servidor LLM e exibe modelo autodetectado
+anypdf2md config show    # Imprime a configuração ativa resolvida em JSON
 ```
 
 #### Referência de flags de `anypdf2md convert`
@@ -240,6 +251,10 @@ uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JS
 | `--leitura` / `--no-leitura` *(alias `--reading`)* | `default_mode` (`article`) | Ativa template completo de Leituras e salva em `vault_path/articles_subdir`. |
 | `--output`, `-o <dir>` | `default_output_dir` ou vault | Sobrescreve a pasta de saída. |
 | `--backend`, `-b <nome>` | `mineru` | Escolhe o backend (`mineru`, `docling`, `marker`). |
+| `--type`, `-t <paper\|general>` | `paper` | `general` serve para documentos que não são artigos: usa o nome do arquivo e desliga a busca por DOI. |
+| `--recursive`, `-r` | desligado | Procura PDFs também nas subpastas. |
+| `--page-markers` / `--no-page-markers` | ligado | Escreve `<!-- page: N -->` no início de cada página. |
+| `--json` | desligado | Imprime um objeto JSON no stdout. O progresso vai para o stderr. |
 | `--html` / `--no-html` | `false` | Exporta também `<citekey>.html` (HTML5 semântico offline). |
 | `--review` / `--no-review` | `false` | Ativa revisão visual por LLM apenas nas páginas sinalizadas. |
 | `--llm-model <id>` | `""` (auto) | Força um modelo específico em vez da autodetecção. |
@@ -247,7 +262,7 @@ uv run anypdf2md config show    # Imprime a configuração ativa resolvida em JS
 | `--pdf-action <copy\|symlink\|none>` | `copy` | Define como salvar o PDF original na pasta do artigo (`symlink` só na CLI). |
 | `--no-compress` | compressão ativa | Desativa a compressão `pypdf` antes de copiar o PDF. |
 | `--citekey <chave>` | automático Better BibTeX | Sobrescreve o citekey gerado (`[auth][year][shorttitle]`). Usa exatamente a pasta indicada, sem sufixo automático. |
-| `--config`, `-c <toml>` | `config.local.toml` | Aponta para um arquivo TOML específico. |
+| `--config`, `-c <toml>` | `~/.config/anypdf2md/config.toml` | Aponta para um arquivo TOML específico. |
 
 ---
 
@@ -276,7 +291,7 @@ Funciona com qualquer servidor compatível com a API da OpenAI que aceite imagen
 | Outro servidor local (vLLM, llama.cpp) | `http://localhost:<porta>/v1` | autodetectado via `/v1/models`, ou defina `model` |
 | API externa | `https://<provedor>/v1` | `model` obrigatório |
 
-Confirme a conexão com `uv run anypdf2md llm check` e rode com `--review` (ou marque a opção na interface).
+Confirme a conexão com `anypdf2md llm check` e rode com `--review` (ou marque a opção na interface).
 
 **API externa:** imagem e texto das páginas sinalizadas, além da primeira página, saem da sua máquina. Por isso ela exige autorização explícita:
 
@@ -305,7 +320,7 @@ A chave só é enviada por HTTPS (ou para `localhost`), redirecionamentos são r
 
 | Backend | Velocidade medida | Pontos fortes | Quando usar |
 |---|---|---|---|
-| **`mineru`** *(padrão)* | ~1,5 s/página | Melhor equilíbrio geral: 2 colunas limpas, tabelas complexas em HTML (`rowspan`/`colspan`) corretas, LaTeX (`$$`/`$`) fiel, figuras compostas e OCR excelente em escaneados. | Uso diário em artigos acadêmicos (padrão recomendado). |
+| **`mineru`** *(padrão)* | ~1,5 s/página (digital), ~7,6 s/página (escaneado) | Melhor equilíbrio geral: 2 colunas limpas, tabelas complexas em HTML (`rowspan`/`colspan`) corretas, LaTeX (`$$`/`$`) fiel, figuras compostas e OCR excelente em escaneados. | Uso diário em artigos acadêmicos (padrão recomendado). |
 | **`docling`** *(fallback)* | ~0,7 s/página | Muito rápido, ótima leitura de 2 colunas e seções; instalado pelo extra `docling`. *(Fórmulas LaTeX ficam desativadas por padrão por lentidão do `CodeFormula` no `transformers 5.x`.)* | PDFs rápidos sem equações pesadas ou quando o `mineru-kit` não estiver instalado. |
 | **`marker`** *(opcional)* | ~0,6 s/página | Rápido em modo Indra ONNX; oferece modo VLM completo se `llama-server` (`brew install llama.cpp`) estiver instalado. | Alternativa plugável para comparação ou fluxos específicos. |
 
@@ -318,7 +333,7 @@ Os 3 templates Jinja2 padrão ficam em `templates/` (e também vão embarcados n
 - [templates/reading_note.md.j2](templates/reading_note.md.j2) — modo Leitura Obsidian (`--leitura`)
 - [templates/article.html.j2](templates/article.html.j2) — exportação HTML5 (`--html`)
 
-Para customizar sem editar o repositório, copie um template e aponte `note_template`, `article_template` ou `html_template` no seu `config.local.toml`.
+Para customizar sem editar o repositório, copie um template e aponte `note_template`, `article_template` ou `html_template` na sua configuração.
 
 ---
 
@@ -327,7 +342,7 @@ Para customizar sem editar o repositório, copie um template e aponte `note_temp
 - **`mineru-kit` não encontrado**: rode `uv tool install --python 3.12 mineru` e verifique se `~/.local/bin` está no seu `PATH`. Depois baixe os pesos locais uma única vez com `mineru-kit models download --tier standard --source huggingface`.
 - **`LLM check failed`**: verifique se o servidor está ligado e se `base_url` está correto, incluindo o `/v1`.
 - **`--review` lento em modelos com raciocínio (ex.: Qwen3.5)**: mantenha `reasoning_effort = "none"` em `[llm]` no `config.toml` (padrão já configurado; reduz em >10x a latência por página).
-- **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente; aguarde ~4–6s por página em Apple Silicon.
+- **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente e fica mais lento. No nosso teste (Apple M6), levou cerca de 7,6 s por página.
 
 ---
 

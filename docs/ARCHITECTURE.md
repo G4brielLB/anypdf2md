@@ -10,7 +10,7 @@
 flowchart LR
     PDF["Local PDF"] --> B["PdfBackend<br/>(MinerU / Docling / Marker)"]
     B --> PP["PostProcessors<br/>Noise -> Structure -> Media -> Pagination"]
-    PP --> ME["MetadataExtractors<br/>Local -> CrossRef DOI (opt-in)"]
+    PP --> ME["MetadataExtractors<br/>Local -> CrossRef DOI (on by default, papers only)"]
     ME --> QC["QualityCheckers<br/>Order / Tables / Figures / Refs / YAML"]
     QC --> LLM["Optional LlmReviewer (--review)<br/>OpenAI-compatible vision API (flagged pages only)"]
     LLM --> CK["CitekeyGenerator + CitekeyResolver<br/>Better BibTeX pattern, collision-safe"]

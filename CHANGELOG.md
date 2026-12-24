@@ -18,6 +18,9 @@ First public version.
 - Page numbers and running headers are only removed at the edges of a page, so numbers and short lines in the middle are kept.
 - Plugins: backends, post-processors, metadata extractors, and quality checkers from other packages.
 - Figures, merged-cell tables, LaTeX equations, bibliographic metadata, and a per-page quality report.
+- The configuration file is only loaded from your user folder or with `--config`.
+- Hidden text is not recovered, and remote images and active code from a PDF are disabled in the Markdown.
+- Notes and PDF copies that you changed are backed up before a new conversion.
 - Optional review by any OpenAI-compatible vision LLM, local by default.
 - Command line, local drag-and-drop Web UI, and macOS app launcher.
 - Obsidian reading notes that preserve your annotations when a PDF is converted again.

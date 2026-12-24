@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement. English or Portuguese.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you need to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: input
+    id: pdf
+    attributes:
+      label: Type of PDF
+      placeholder: "Paper, exam, contract, scanned book..."

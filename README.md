@@ -19,6 +19,16 @@
 
 The non-paper rows come from reading 14 public samples (about 130 pages) page by page or against the text of the PDF, mostly in Portuguese. This is a check, not a benchmark. When MinerU leaves out text that exists in the PDF, `anypdf2md` puts it back, or keeps a picture of it, and adds a warning to the report. **Always check the original before using a dose, a dimension, or a legal deadline.**
 
+## Is it the right tool?
+
+**Use `anypdf2md` if** you want a paper, or a folder of them, ready to be read by an LLM or in Obsidian: page markers, figures as files, citation keys, metadata, and a report of what to check.
+
+**Use something else if:**
+
+- You only need plain text from digital PDFs: [PyMuPDF4LLM](https://github.com/pymupdf/pymupdf4llm) is much faster.
+- You need Word, PowerPoint, or other formats: [Docling](https://github.com/docling-project/docling) or [MarkItDown](https://github.com/microsoft/markitdown).
+- You want only the raw extraction or a Python library: use [MinerU](https://github.com/opendatalab/MinerU), Docling, or Marker directly.
+
 ## Benchmark
 
 Five open-access papers (92 pages) scored against the official arXiv HTML, plus one paper rasterized to simulate a scan. Apple M6, default settings, one PDF per run, including startup time.
@@ -34,14 +44,21 @@ Five open-access papers (92 pages) scored against the official arXiv HTML, plus 
 What this means:
 
 - **The extraction accuracy comes from MinerU.** `anypdf2md` adds the cleanup, figure files, metadata, quality report, and review around it.
-- **For plain digital text, faster tools are enough.** The difference appears in equations and scans.
+- **For plain digital text, faster tools are enough.** The difference appears in equations, and in scans for tools without OCR.
+- **Scans are slower with MinerU.** The times above are for the digital papers. The scanned one took 7.6 seconds per page with MinerU, 1.7 with Docling, and 0.6 with Marker.
 - **Token counts are similar** (88k to 97k for the five papers) when images are ignored. MinerU's default Markdown embeds images as base64, which would take about 2.4 million tokens. `anypdf2md` saves them as files.
 
 This is a small test by the project's author, with 26 equations and 267 table rows. Docling can decode equations with an option that is off by default. See the [method, versions, and per-paper results](https://github.com/G4brielLB/anypdf2md/blob/main/benchmarks/README.md).
 
 ## Quick start
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+You need:
+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs the right Python (3.12) for you.
+- About 4 GB of free disk for MinerU and its models.
+- 8 GB of RAM or more. See [Memory](#memory).
+
+Developed and tested on macOS (Apple Silicon). On Linux, the tests pass and a real paper was converted without a GPU. Windows only has automated tests so far, so [reports are welcome](https://github.com/G4brielLB/anypdf2md/issues).
 
 ```bash
 uv tool install --python 3.12 anypdf2md
@@ -52,6 +69,8 @@ mineru-kit models download --tier standard --source huggingface
 
 anypdf2md convert paper.pdf --output ./papers --html
 ```
+
+If the terminal does not find `anypdf2md`, run `uv tool update-shell` and open a new terminal. Check the installation with `anypdf2md backends`.
 
 To use the Docling backend instead, install with `uv tool install --python 3.12 "anypdf2md[docling]"` and pass `--backend docling`.
 
@@ -92,7 +111,7 @@ MinerU, the default backend, needs about 4 GB just to load its models, plus more
 | 8 GB | Tight: close other programs, and expect it to be slow if memory runs out | 10 pages |
 | Less than 8 GB | Not recommended. Try `--backend marker`, which is lighter but less accurate with equations | |
 
-Only a 32 GB Mac was tested. There, a 108-page PDF peaked at 7.8 GB in one piece and at 4.8 GB with the limit of an 8 GB computer. The other rows are estimates, so [reports from other computers](https://github.com/G4brielLB/anypdf2md/issues) are welcome.
+Tested on a 32 GB Mac, where a 108-page PDF peaked at 7.8 GB in one piece and at 4.8 GB with the limit of an 8 GB computer, and in a Linux container limited to 7.5 GB, where a 9-page paper peaked at 5.7 GB and took 61 seconds without a GPU. The other rows are estimates, so [reports from other computers](https://github.com/G4brielLB/anypdf2md/issues) are welcome.
 
 - The terminal, the Web UI log, and `notices` in the JSON result tell you when a PDF is divided or free memory looks low.
 - **Dedicated GPUs:** the calculation looks at RAM, not at the memory of the graphics card. MinerU asks for 8 GB of VRAM for its default tier. With 4 GB, set `mineru_tier = "basic"`.
@@ -102,7 +121,36 @@ Only a 32 GB Mac was tested. There, a 108-page PDF peaked at 7.8 GB in one piece
 
 Any agent that can run a command can convert a PDF and read the result.
 
-- **`--json`** prints one JSON object with the status, title, and file paths of every PDF. Progress goes to stderr, and the exit code is 1 if any PDF fails.
+```bash
+anypdf2md convert paper.pdf --output ./papers --json
+```
+
+The main fields of the result, printed to stdout (progress goes to stderr):
+
+```json
+{
+  "status": "done",
+  "error_message": "",
+  "results": [
+    {
+      "filename": "paper.pdf",
+      "status": "done",
+      "title": "Mistral 7B",
+      "backend": "mineru",
+      "pages": 9,
+      "warnings": 0,
+      "note_path": "/path/papers/jiang2023mistral/jiang2023mistral.md",
+      "report_path": "/path/papers/jiang2023mistral/conversion-report.md",
+      "error_message": "",
+      "notices": []
+    }
+  ]
+}
+```
+
+The first `status` is `done`, `completed_with_errors`, or `error`. The exit code is 0 when every PDF was converted, 1 when any failed, and 2 for wrong command usage, without JSON.
+
+- **Agent skill:** teaches Claude Code, Codex, and other agents when and how to run the command. Install it with `npx skills add G4brielLB/anypdf2md --skill anypdf2md`, or copy [SKILL.md](https://github.com/G4brielLB/anypdf2md/blob/main/skills/anypdf2md/SKILL.md).
 - **Page markers** such as `<!-- page: 3 -->` show where each PDF page starts, so the agent can cite it. They come from the backend's own page data, not from an estimate. A paragraph that crosses pages stays on the page where it begins. Turn them off with `--no-page-markers`.
 - **Markdown** is the best choice for the context window.
 - **HTML** keeps the full table structure, without scripts or remote images.
@@ -115,16 +163,16 @@ A PDF is untrusted input and can contain hidden instructions. Treat converted te
 
 - **Paper-aware cleanup:** removes watermarks, running headers, and page numbers; normalizes headings and LaTeX delimiters.
 - **Tables and figures:** simple tables in Markdown, merged cells in HTML, figures saved as files.
-- **Metadata:** title, authors, abstract, keywords, and a Better BibTeX style citation key. Optional CrossRef lookup sends only the DOI.
+- **Metadata:** title, authors, abstract, keywords, and a Better BibTeX style citation key. For papers, a CrossRef lookup is on by default and sends only the DOI. Turn it off with `--no-fetch-doi`.
 - **Quality report:** checks reading order, tables, figures, and references.
 - **Optional LLM review (`--review`):** a vision model compares flagged pages with the original and proposes small find-and-replace fixes. Every change is logged.
-- **Safe reruns:** different papers never overwrite each other, and your notes survive a new conversion.
+- **Safe reruns:** different documents never overwrite each other. A note or PDF copy that you changed is kept as `<citekey>.previous` before a new conversion.
 - **Obsidian reading notes (`--reading`):** Dataview frontmatter plus sections for your notes, Zotero annotations, and tasks. The section titles are in Portuguese; templates are customizable.
-- **Local Web UI (`anypdf2md ui`):** drag and drop on `127.0.0.1`, plus a clickable app for macOS. The interface is in Portuguese.
+- **Local Web UI (`anypdf2md ui`):** drag and drop on `127.0.0.1`. The interface is in Portuguese. On macOS, a script in the repository creates a clickable app.
 
 ## Privacy
 
-Document content stays on your machine by default. It leaves only if you configure an external LLM API for `--review`, which requires `allow_remote_host = true`. See the [security policy](https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md).
+Document content stays on your machine by default. It leaves only if you configure an external LLM API for `--review`, which requires `allow_remote_host = true`. For papers, the DOI (never the content) is sent to CrossRef to complete the metadata, unless you use `--no-fetch-doi`. See the [security policy](https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md).
 
 ## LLM review
 
@@ -146,7 +194,7 @@ For an external API, also set `allow_remote_host = true` and put the key in the 
 
 ## Configuration
 
-Copy [config.example.toml](https://github.com/G4brielLB/anypdf2md/blob/main/config.example.toml) to `config.local.toml` in the folder where you run the command, or pass `--config <file>`. It covers output folders, backends, citation keys, templates, and the LLM server.
+Copy [config.example.toml](https://github.com/G4brielLB/anypdf2md/blob/main/config.example.toml) to `~/.config/anypdf2md/config.toml` (`%APPDATA%\anypdf2md\config.toml` on Windows), or pass `--config <file>`. A file in the current folder is not loaded by itself, for your safety. It covers output folders, backends, citation keys, templates, and the LLM server.
 
 Useful commands:
 
@@ -160,9 +208,9 @@ Useful commands:
 
 ## Which backend?
 
-- **MinerU (default):** the most reliable with equations and scans, and the slowest.
+- **MinerU (default):** the most accurate with equations in our test, and the slowest, especially on scans.
 - **Docling:** faster, but equations are not decoded by default.
-- **Marker:** the fastest of the three here. Equations were less reliable in our test.
+- **Marker:** the fastest of the three here, and as good as MinerU on our one scanned paper. Equations were less reliable. Install it with `uv tool install --python 3.12 marker-pdf` and pass `--backend marker`.
 
 ## Contributing
 

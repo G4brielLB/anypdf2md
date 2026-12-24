@@ -26,13 +26,22 @@ keywords = [
     "zotero",
     "mineru",
     "docling",
+    "marker",
+    "pdf-parser",
+    "table-extraction",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
+    "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: General",
     "Topic :: Text Processing :: Markup :: HTML",
     "Topic :: Text Processing :: Markup :: Markdown",
 ]
@@ -70,6 +79,9 @@ anypdf2md = "anypdf2md.cli.app:app"
 
 [project.urls]
 Homepage = "https://github.com/G4brielLB/anypdf2md"
+Documentation = "https://github.com/G4brielLB/anypdf2md#readme"
+Source = "https://github.com/G4brielLB/anypdf2md"
+Security = "https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md"
 Issues = "https://github.com/G4brielLB/anypdf2md/issues"
 Changelog = "https://github.com/G4brielLB/anypdf2md/blob/main/CHANGELOG.md"
 

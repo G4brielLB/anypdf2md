@@ -11,6 +11,8 @@ uv sync --extra dev                    # enough for the test suite
 uv sync --extra dev --extra docling    # also installs the Docling backend
 ```
 
+The tests need no backend and no real PDF. Small pull requests do not need an issue first. Good places to start: translating the web interface to English, and testing on Windows or Linux with a graphics card.
+
 ## Before opening a pull request
 
 ```bash

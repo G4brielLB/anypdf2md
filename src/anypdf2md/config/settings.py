@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import tomllib
 from enum import StrEnum
 from pathlib import Path
@@ -183,29 +185,35 @@ class AppConfig(BaseModel):
     ui: UiConfig = Field(default_factory=UiConfig)
 
 
-DEFAULT_CONFIG_CANDIDATES: tuple[str, ...] = (
-    "config.local.toml",
-    "config.toml",
-)
+_LOCAL_CONFIG_NAMES = ("config.local.toml", "config.toml")
+
+
+def user_config_path() -> Path:
+    """Return the only configuration file that is loaded without being asked for."""
+    base = os.environ.get("APPDATA") if sys.platform == "win32" else None
+    base = base or os.environ.get("XDG_CONFIG_HOME") or "~/.config"
+    return Path(base).expanduser() / "anypdf2md" / "config.toml"
+
+
+def ignored_local_config() -> Path | None:
+    """Return a configuration file of the current folder that was not loaded.
+
+    It can choose which programs run and where pages are sent, so a folder that came from
+    somebody else must not be able to provide it silently.
+    """
+    for name in _LOCAL_CONFIG_NAMES:
+        candidate = Path.cwd() / name
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def load_config(config_path: Path | None = None) -> AppConfig:
-    """Load AppConfig from an explicit TOML path or default project candidates."""
-    resolved_path: Path | None = None
-    if config_path is not None:
-        resolved_path = config_path.expanduser()
-        if not resolved_path.is_file():
-            raise FileNotFoundError(f"Config file not found: {resolved_path}")
-    else:
-        for candidate_name in DEFAULT_CONFIG_CANDIDATES:
-            candidate = Path.cwd() / candidate_name
-            if candidate.is_file():
-                resolved_path = candidate
-                break
-
-    if resolved_path is None:
+    """Load an explicit TOML file, or the one in the user's configuration folder, if any."""
+    path = config_path.expanduser() if config_path is not None else user_config_path()
+    if not path.is_file():
+        if config_path is not None:
+            raise FileNotFoundError(f"Config file not found: {path}")
         return AppConfig()
-
-    with resolved_path.open("rb") as fh:
-        raw_data = tomllib.load(fh)
-    return AppConfig.model_validate(raw_data)
+    with path.open("rb") as fh:
+        return AppConfig.model_validate(tomllib.load(fh))

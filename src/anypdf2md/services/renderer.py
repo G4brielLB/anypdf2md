@@ -12,8 +12,11 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from anypdf2md.config.settings import DocumentType, NoteConfig, NoteMode, PathsConfig, PdfAction
 from anypdf2md.domain.models import Document
+from anypdf2md.postprocess.active_content import neutralize, without_own_markers
 from anypdf2md.services.title_heading import without_title_heading
 
+_FRONTMATTER_RE = re.compile(r"---\n(.*?)\n---", re.DOTALL)
+_USER_FIELDS = {"status", "rating", "project", "added", "read_date", "zotero_key"}
 _PRESERVED_BLOCKS: tuple[str, ...] = (
     "reading-notes",
     "zotero",
@@ -62,6 +65,8 @@ class JinjaNoteRenderer:
             citekey=citekey,
             reviewed_by_llm=reviewed_by_llm,
         )
+        if existing_note_content:
+            frontmatter.update(self._user_fields(frontmatter, existing_note_content))
         frontmatter_yaml = yaml.safe_dump(
             frontmatter,
             sort_keys=False,
@@ -71,12 +76,14 @@ class JinjaNoteRenderer:
 
         title = document.metadata.title.strip() or document.source_pdf.stem
         rendered = template.render(
-            frontmatter_yaml=frontmatter_yaml,
+            frontmatter_yaml=without_own_markers(frontmatter_yaml),
             frontmatter=frontmatter,
             citekey=citekey,
-            title=title,
-            abstract=document.metadata.abstract.strip(),
-            body_markdown=without_title_heading(document.markdown.strip(), title),
+            title=neutralize(title),
+            abstract=neutralize(document.metadata.abstract.strip()),
+            body_markdown=without_own_markers(
+                without_title_heading(document.markdown.strip(), title)
+            ),
             document=document,
         )
 
@@ -100,7 +107,7 @@ class JinjaNoteRenderer:
                 raise FileNotFoundError(f"Configured note template not found: {path}")
             return path
 
-        # Locate default template in repo, bundled wheel package, or cwd
+        # Locate default template in repo or bundled wheel package
         repo_template = Path(__file__).resolve().parents[3] / "templates" / default_filename
         if repo_template.is_file():
             return repo_template
@@ -108,10 +115,6 @@ class JinjaNoteRenderer:
         bundled_template = Path(__file__).resolve().parents[1] / "_templates" / default_filename
         if bundled_template.is_file():
             return bundled_template
-
-        cwd_template = Path.cwd() / "templates" / default_filename
-        if cwd_template.is_file():
-            return cwd_template
 
         raise FileNotFoundError(f"Default note template 'templates/{default_filename}' not found.")
 
@@ -156,6 +159,22 @@ class JinjaNoteRenderer:
             )
         frontmatter.update(self._note_config.extra_frontmatter)
         return frontmatter
+
+    @staticmethod
+    def _user_fields(generated: dict[str, Any], existing_note: str) -> dict[str, Any]:
+        """Return what the user filled in or added to the note properties."""
+        match = _FRONTMATTER_RE.match(existing_note)
+        try:
+            existing = yaml.safe_load(match.group(1)) if match else None
+        except yaml.YAMLError:
+            return {}
+        if not isinstance(existing, dict):
+            return {}
+        return {
+            key: value
+            for key, value in existing.items()
+            if key not in generated or (key in _USER_FIELDS and value is not None)
+        }
 
     def _build_tags(self, suggested: object) -> list[str]:
         reading_tags = self._note_config.reading_tags

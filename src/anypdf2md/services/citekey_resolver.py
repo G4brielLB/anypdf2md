@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Iterator
 from itertools import count
 from pathlib import Path
@@ -74,11 +73,8 @@ class FilesystemCitekeyResolver:
         bib: dict[str, Any] = raw_bib if isinstance(raw_bib, dict) else {}
         old_doi = str(bib.get("doi") or "").strip().lower()
         new_doi = metadata.doi.strip().lower()
-        if old_doi and new_doi:
-            return old_doi == new_doi
-
-        old_title = self._normalize_title(str(bib.get("title") or ""))
-        return bool(old_title) and old_title == self._normalize_title(metadata.title)
+        # A title is not enough: every bank statement or monthly report can have the same one
+        return bool(old_doi) and old_doi == new_doi
 
     @staticmethod
     def _read_meta(meta_path: Path) -> dict[str, Any]:
@@ -87,7 +83,3 @@ class FilesystemCitekeyResolver:
         except (OSError, ValueError):
             return {}
         return data if isinstance(data, dict) else {}
-
-    @staticmethod
-    def _normalize_title(title: str) -> str:
-        return re.sub(r"[\W_]+", " ", title).strip().casefold()

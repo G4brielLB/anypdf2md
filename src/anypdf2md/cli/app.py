@@ -16,7 +16,15 @@ from rich.table import Table as RichTable
 from anypdf2md import __version__
 from anypdf2md.backends.registry import BackendNotAvailableError, create_default_registry
 from anypdf2md.cli.output import batch_json, print_outcome
-from anypdf2md.config.settings import DocumentType, NoteMode, PdfAction, load_config
+from anypdf2md.config.settings import (
+    AppConfig,
+    DocumentType,
+    NoteMode,
+    PdfAction,
+    ignored_local_config,
+    load_config,
+    user_config_path,
+)
 from anypdf2md.llm import (
     LlmConnectionError,
     OpenAICompatibleClient,
@@ -40,6 +48,25 @@ app.add_typer(config_app, name="config")
 app.add_typer(llm_app, name="llm")
 
 console = Console()
+
+
+def _load_config(config_file: Path | None) -> AppConfig:
+    ignored = ignored_local_config() if config_file is None else None
+    if ignored is not None:
+        Console(stderr=True).print(
+            f"[yellow]Note:[/yellow] {escape(ignored.name)} in this folder was not loaded. "
+            f"Use --config {escape(ignored.name)} if you trust it, or save your settings in "
+            f"{escape(str(user_config_path()))}."
+        )
+    return load_config(config_file)
+
+
+def _load_config_or_exit(config_file: Path | None) -> AppConfig:
+    try:
+        return _load_config(config_file)
+    except (OSError, ValueError) as exc:
+        console.print(f"[red]Error:[/red] {escape(str(exc))}")
+        raise typer.Exit(code=1) from exc
 
 
 @app.callback(invoke_without_command=True)
@@ -160,7 +187,7 @@ def convert(
             raise ValueError("No PDF files found.")
         if citekey is not None and len(sources) > 1:
             raise ValueError("--citekey can only be used with a single PDF.")
-        cfg = options.apply_to(load_config(config_file))
+        cfg = options.apply_to(_load_config(config_file))
         pipeline = build_pipeline(
             cfg, on_progress=lambda msg: log.print(f"  [dim]{escape(msg)}[/dim]")
         )
@@ -212,7 +239,7 @@ def backends(
     ] = None,
 ) -> None:
     """List registered PDF conversion backends and their installation status."""
-    cfg = load_config(config_file)
+    cfg = _load_config_or_exit(config_file)
     registry = create_default_registry()
 
     table = RichTable(title="Registered PDF Backends")
@@ -246,7 +273,7 @@ def compare(
     ] = None,
 ) -> None:
     """Compare multiple PDF backends side-by-side on the same sample PDFs."""
-    cfg = load_config(config_file)
+    cfg = _load_config_or_exit(config_file)
     registry = create_default_registry()
     backend_names = [b.strip() for b in backends_csv.split(",") if b.strip()]
 
@@ -307,6 +334,7 @@ def ui(
     ] = None,
 ) -> None:
     """Launch the 100% local drag-and-drop Web UI at http://127.0.0.1:<port>."""
+    _load_config_or_exit(config_file)
     console.print(f"[green]Starting anypdf2md local UI[/green] at http://127.0.0.1:{port}")
     console.print("[dim]Press Ctrl+C to stop.[/dim]")
     run_ui_server(
@@ -325,7 +353,7 @@ def config_show(
     ] = None,
 ) -> None:
     """Print the resolved configuration as JSON."""
-    cfg = load_config(config_file)
+    cfg = _load_config_or_exit(config_file)
     console.print_json(cfg.model_dump_json(indent=2))
 
 
@@ -337,7 +365,7 @@ def llm_check(
     ] = None,
 ) -> None:
     """Verify LLM server connectivity, privacy guard, and selected model."""
-    cfg = load_config(config_file)
+    cfg = _load_config_or_exit(config_file)
     client = OpenAICompatibleClient(cfg.llm)
     try:
         client.ensure_privacy()

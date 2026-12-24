@@ -106,6 +106,9 @@ def test_invalid_json_from_llm_is_a_recoverable_error(make_http_server: Any) -> 
         ('<img src="//tracker.example/p.png">', "tracker.example"),
         ('<img src="/\\tracker.example/p.png">', "tracker.example"),
         ('<img src="\t//tracker.example/p.png">', "tracker.example"),
+        ('<img src="&#1;//tracker.example/p.png">', "tracker.example"),
+        ('<a href="&#1;//tracker.example/p">x</a>', "tracker.example"),
+        ('<a href="\\\\tracker.example\\p">x</a>', "tracker.example"),
         ('<img src="data:image/svg+xml;base64,AAAA">', "svg"),
     ],
 )

@@ -13,7 +13,9 @@ _ATTRIBUTES: dict[str, set[str]] = {
 }
 _URL_SCHEMES = {"http", "https", "mailto", "data"}
 _RASTER_DATA_URI_RE = re.compile(r"data:image/(?:png|jpe?g|gif|webp);base64,", re.IGNORECASE)
-_RELATIVE_PATH_RE = re.compile(r"[^/\\:\s][^\\:]*")
+_RELATIVE_PATH_RE = re.compile(r"[^/\\:\s\x00-\x1f][^\\:\x00-\x1f]*")
+# Browsers ignore leading control characters, and on Windows "//host" may be a network share
+_NETWORK_PATH_RE = re.compile(r"[\x00-\x20]*[/\\]\s*[/\\]")
 
 
 def _filter_attribute(tag: str, attribute: str, value: str) -> str | None:
@@ -21,7 +23,7 @@ def _filter_attribute(tag: str, attribute: str, value: str) -> str | None:
         # Remote images would contact third parties as soon as the file is opened
         is_local = _RELATIVE_PATH_RE.fullmatch(value) or _RASTER_DATA_URI_RE.match(value)
         return value if is_local else None
-    if value.strip().lower().startswith("data:"):
+    if _NETWORK_PATH_RE.match(value) or value.strip().lower().startswith("data:"):
         return None
     return value
 

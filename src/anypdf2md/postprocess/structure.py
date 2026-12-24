@@ -118,7 +118,7 @@ class AcademicStructurePostProcessor:
         )
         # Normalize display math blocks with clean blank lines around them (not inside)
         text = re.sub(
-            r"\$\$\s*([\s\S]+?)\s*\$\$",
+            r"\$\$([\s\S]+?)\$\$",
             lambda m: f"\n\n$$\n{m.group(1).strip()}\n$$\n\n",
             text,
         )

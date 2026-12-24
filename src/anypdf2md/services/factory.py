@@ -28,6 +28,7 @@ from anypdf2md.plugins import (
 from anypdf2md.postprocess import (
     AcademicNoisePostProcessor,
     AcademicStructurePostProcessor,
+    ActiveContentPostProcessor,
     FigureAndTablePostProcessor,
     PageAlignmentPostProcessor,
     PageMarkerPostProcessor,
@@ -126,6 +127,7 @@ def _post_processors(config: AppConfig) -> list[PostProcessor]:
         AcademicStructurePostProcessor(),
         FigureAndTablePostProcessor(),
         *build_plugins(POST_PROCESSORS_GROUP, config.plugins.post_processors, config),
+        ActiveContentPostProcessor(),
         # Last, because it records where each page starts in the final text
         PageAlignmentPostProcessor(),
     ]

@@ -100,8 +100,4 @@ class JinjaHtmlRenderer:
         if bundled_template.is_file():
             return bundled_template
 
-        cwd_template = Path.cwd() / "templates" / "article.html.j2"
-        if cwd_template.is_file():
-            return cwd_template
-
         raise FileNotFoundError("Default HTML template 'templates/article.html.j2' not found.")

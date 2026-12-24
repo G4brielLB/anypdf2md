@@ -5,14 +5,28 @@ from __future__ import annotations
 from pathlib import Path
 
 import pypdfium2 as pdfium
+from PIL import Image
 
 _MIN_CONTRAST = 16
+_MAX_PIXELS = 5000  # Longest side: a malicious page size must not exhaust the memory
+
+
+def render(page: pdfium.PdfPage, scale: float) -> Image.Image:
+    """Render a page, at a lower resolution when it is huge."""
+    longest = max(*page.get_size(), 1.0)
+    image: Image.Image = page.render(scale=min(scale, _MAX_PIXELS / longest)).to_pil()
+    return image.convert("RGB")
+
+
+def contrast(image: Image.Image) -> int:
+    """Return the difference between the brightest and the darkest gray."""
+    levels = image.convert("L").tobytes()
+    return max(levels) - min(levels)
 
 
 def is_blank(page: pdfium.PdfPage) -> bool:
     """Tell whether nothing is printed on the page."""
-    darkest, brightest = page.render(scale=0.5).to_pil().convert("L").getextrema()
-    return bool(brightest - darkest < _MIN_CONTRAST)
+    return contrast(render(page, 0.5)) < _MIN_CONTRAST
 
 
 def is_blank_page(pdf_path: Path, page_number: int) -> bool:

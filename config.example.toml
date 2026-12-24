@@ -1,5 +1,6 @@
 # anypdf2md configuration example
-# Copy this file to `config.local.toml` (gitignored) or `config.toml` and adjust paths.
+# Copy this file to `~/.config/anypdf2md/config.toml` (`%APPDATA%\anypdf2md\config.toml` on Windows),
+# or pass another file with `--config`. Files in the current folder are not loaded by themselves.
 
 [paths]
 # Default output folder for regular reference conversions (empty uses ./output)
@@ -20,7 +21,8 @@ html_template = ""
 [conversion]
 # Active backend: "mineru" (default) | "docling" | "marker"
 backend = "mineru"
-# Ordered fallback backends if the primary backend is unavailable or fails
+# Ordered fallback backends, used only when the primary backend is not installed.
+# Choosing a backend with --backend never falls back
 fallback_backends = ["docling"]
 # Default note mode: "article" (clean reference without reading sections) | "reading" (Obsidian Leituras)
 default_mode = "article"

@@ -8,6 +8,8 @@ from typing import Any
 
 import pypdfium2 as pdfium
 
+from anypdf2md.pdf_pages import render
+
 
 class PdfPageImageRenderer:
     """Renders individual PDF pages (1-indexed) into size-bounded PNG bytes."""
@@ -24,8 +26,7 @@ class PdfPageImageRenderer:
             if idx < 0 or idx >= len(pdf):
                 raise IndexError(f"Page {page_number} out of range (1..{len(pdf)}).")
             page = pdf[idx]
-            bitmap = page.render(scale=self._render_scale)
-            pil_image = bitmap.to_pil()
+            pil_image = render(page, self._render_scale)
             width, height = pil_image.size
             largest = max(width, height)
             if largest > self._max_dim:

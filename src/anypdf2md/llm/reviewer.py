@@ -47,6 +47,14 @@ class _PageImageProvider(Protocol):
     def render_page_png(self, pdf_path: object, page_number: int) -> bytes: ...
 
 
+_MAX_ADDED_TEXT = 300
+_RISKY_TEXT_RE = re.compile(
+    r"[a-z][a-z0-9+.-]*://[^\s)>\"']*|<!--|!\[|`{3,}|~{3,}|"
+    r"<(?!/?(?:table|thead|tbody|tfoot|tr|td|th|br|sub|sup|b|i|em|strong|u)\b)[a-z/][^>]*",
+    re.IGNORECASE,
+)
+
+
 class SelectiveVisionLlmReviewer:
     """Reviews only flagged pages (tables, figures, low confidence, issues) with a vision LLM."""
 
@@ -319,6 +327,11 @@ class SelectiveVisionLlmReviewer:
             return False
         # Reject massive edits (> 40% of the page) to enforce anti-rewriting guarantee
         if len(find_text) > max(1200, int(len(page_markdown) * 0.4)):
+            return False
+        # Reject inserting long text, or links, images, and code that the page did not have
+        if len(replace_text) > 2 * len(find_text) + _MAX_ADDED_TEXT:
+            return False
+        if any(item not in page_markdown for item in _RISKY_TEXT_RE.findall(replace_text)):
             return False
         # Reject dropping substantial text to empty without replacement
         return not (len(find_text.strip()) > 40 and not replace_text.strip())

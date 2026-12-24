@@ -74,20 +74,23 @@ def test_different_papers_with_same_citekey_get_separate_folders(tmp_path: Path)
     assert again.citekey == "smith2016deepa"
 
 
-def test_same_paper_is_recognized_by_hash_doi_or_title(tmp_path: Path) -> None:
+def test_same_paper_is_recognized_by_hash_or_doi(tmp_path: Path) -> None:
     root = tmp_path / "out"
-    first = _pdf(tmp_path, "v1")
-    second = _pdf(tmp_path, "v2")
+    first, second = _pdf(tmp_path, "v1"), _pdf(tmp_path, "v2")
     _convert(root, first, "Deep Residual Learning", "10.1000/A")
-    # Same bytes with other extracted metadata; other bytes with same DOI; no DOI, same title
+    # Same bytes with other extracted metadata; other bytes with the same DOI
     assert _convert(root, first, "Deep Residua1", "10.1000/a").citekey == "smith2016deep"
     assert _convert(root, second, "Deep residual", "10.1000/a").citekey == "smith2016deep"
-    assert _convert(root, first, "Deep Residual").citekey == "smith2016deep"
-    assert _convert(root, second, "Deep: residual!").citekey == "smith2016deep"
-    # Different DOI always means a different paper
-    third = _pdf(tmp_path, "v3")
-    _convert(root, third, "Deep Residual", "10.1000/a")
-    assert _convert(root, second, "Deep Residual", "10.1000/b").citekey == "smith2016deepa"
+    # A different DOI always means a different paper
+    assert _convert(root, first, "Deep Residual", "10.1000/b").citekey == "smith2016deepa"
+
+
+def test_same_title_does_not_mean_the_same_document(tmp_path: Path) -> None:
+    root = tmp_path / "out"
+    january = _convert(root, _pdf(tmp_path, "january"), "Bank statement")
+    february = _convert(root, _pdf(tmp_path, "february"), "Bank statement")
+    assert january.output_dir != february.output_dir
+    assert january.note_path.is_file()
 
 
 def test_folder_with_unknown_note_is_not_overwritten(tmp_path: Path) -> None:
@@ -131,3 +134,21 @@ def test_meta_json_records_source_hash(tmp_path: Path) -> None:
 def test_citekey_override_cannot_leave_output_root(tmp_path: Path, citekey: str) -> None:
     with pytest.raises(ValueError, match="Invalid citekey"):
         _convert(tmp_path / "out", _pdf(tmp_path, "a"), "Deep Sets", citekey=citekey)
+
+
+def test_changes_made_by_the_user_are_kept_on_reconversion(tmp_path: Path) -> None:
+    root, source = tmp_path / "out", _pdf(tmp_path, "a")
+    first = _convert(root, source, "Deep Sets")
+    assert first.pdf_path is not None
+    _convert(root, source, "Deep Sets")
+    assert list(first.output_dir.glob("*.previous*")) == []
+
+    first.note_path.write_text("my highlights", encoding="utf-8")
+    first.pdf_path.write_bytes(b"annotated copy")
+    again = _convert(root, source, "Deep Sets")
+    kept = {path.name: path.read_bytes() for path in again.output_dir.glob("*.previous*")}
+    assert kept == {
+        "smith2016deep.previous.md": b"my highlights",
+        "smith2016deep.previous.pdf": b"annotated copy",
+    }
+    assert len(again.document.warnings) == 2

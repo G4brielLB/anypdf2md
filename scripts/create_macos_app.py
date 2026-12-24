@@ -122,8 +122,12 @@ if [ ! -x "$PYTHON_BIN" ]; then
 fi
 
 # Redirect stdin/stdout/stderr (Apple TN2065) so AppleScript returns immediately
-PY_CMD="from anypdf2md.ui import run_ui_server; run_ui_server(port={port}, open_browser=False)"
-nohup "$PYTHON_BIN" -c "$PY_CMD" </dev/null >"$LOG_FILE" 2>&1 &
+# The configuration of the project folder is only used because this app was created from it
+ARGS=(ui --port {port} --no-browser)
+if [ -f config.local.toml ]; then
+  ARGS+=(--config config.local.toml)
+fi
+nohup "$PYTHON_BIN" -m anypdf2md "${{ARGS[@]}}" </dev/null >"$LOG_FILE" 2>&1 &
 
 for _ in {{1..40}}; do
   if curl -fsS "$URL/api/status" >/dev/null 2>&1; then

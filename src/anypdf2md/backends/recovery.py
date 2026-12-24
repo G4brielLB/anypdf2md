@@ -20,13 +20,16 @@ import pypdfium2 as pdfium
 
 from anypdf2md.backends.mineru_layout import BBox, Block, page_starts
 from anypdf2md.page_markers import page_marker
-from anypdf2md.pdf_pages import is_blank
+from anypdf2md.pdf_pages import contrast, is_blank, render
+from anypdf2md.postprocess.active_content import escape_plain_text
 
 _MARGIN = 0.006
 _MIN_TEXT_LAYER = 20
 _LARGE_TABLE_AREA = 0.1
 _CROP_DPI = 150
 _MIN_CUT_TEXT = 12
+_VISIBILITY_SCALE = 1.5
+_MIN_TEXT_CONTRAST = 24
 _CHUNK = 6
 _WORD_GAP = 0.012  # Share of the page width
 _EDGE = 0.12  # Share of the page height where headers and footers are
@@ -81,6 +84,7 @@ class MissingContentRecovery:
                         for line in layers[number]
                         if not (_is_at_edge(line) and _shape(line.text) in repeated)
                     ]
+                    lines = _visible(pdf[number - 1], lines)
                     self._recover_lines(pdf[number - 1], number, lines)
                     self._check_tables(number, lines)
         return self._apply()
@@ -131,7 +135,11 @@ class MissingContentRecovery:
             is_cut = any(_is_neighbor(line.box, x.box) for line in cluster for x in covered)
             if is_cut and sum(len(_plain(line.text)) for line in cluster) < _MIN_CUT_TEXT:
                 continue  # Usually a loose symbol of a formula at the edge of its block
-            rows = [] if is_cut else _join_sentences(_rows(cluster))
+            rows = (
+                []
+                if is_cut
+                else [escape_plain_text(row) for row in _join_sentences(_rows(cluster))]
+            )
             text = "\n\n".join(rows) if rows else self._crop(page, number, _union(cluster))
             self._insertions.append(_Insertion(self._anchor(number, cluster), number, 5, text))
             recovered.append(" ".join(rows) if rows else "picture")
@@ -161,7 +169,7 @@ class MissingContentRecovery:
             if not lost:
                 continue
             picture = f"![Table from page {number}]({block.image})"
-            text = "\n\n".join([*lost, picture])
+            text = "\n\n".join([*map(escape_plain_text, lost), picture])
             self._insertions.append(_Insertion(block.end, number, 5, text))
             self.warnings.append(
                 f"Page {number}: a table was read without part of its text, which was added below "
@@ -188,7 +196,7 @@ class MissingContentRecovery:
                 )
 
     def _crop(self, page: pdfium.PdfPage, number: int, box: BBox) -> str:
-        image = page.render(scale=_CROP_DPI / 72).to_pil().convert("RGB")
+        image = render(page, _CROP_DPI / 72)
         width, height = image.size
         pad = 0.01
         area = (
@@ -234,6 +242,8 @@ def _text_lines(page: pdfium.PdfPage) -> list[_Line]:
         return []  # Positions would not match the blocks
     left, bottom, right, top = page.get_cropbox()
     width, height = right - left, top - bottom
+    if width <= 0 or height <= 0:
+        return []
     text_page = page.get_textpage()
     lines: list[_Line] = []
     for index in range(text_page.count_rects()):
@@ -255,6 +265,22 @@ def _text_lines(page: pdfium.PdfPage) -> list[_Line]:
         else:
             lines.append(_Line(text, box))
     return lines
+
+
+def _visible(page: pdfium.PdfPage, lines: list[_Line]) -> list[_Line]:
+    """Drop text that a reader cannot see, which may be instructions aimed at an LLM."""
+    if not lines:
+        return []
+    image = render(page, _VISIBILITY_SCALE)
+    width, height = image.size
+    visible: list[_Line] = []
+    for line in lines:
+        left, top = int(line.box[0] * width), int(line.box[1] * height)
+        right = max(int(line.box[2] * width) + 1, left + 1)
+        bottom = max(int(line.box[3] * height) + 1, top + 1)
+        if contrast(image.crop((left, top, right, bottom))) >= _MIN_TEXT_CONTRAST:
+            visible.append(line)
+    return visible
 
 
 def _is_same_word(left: BBox, right: BBox, aspect: float) -> bool:

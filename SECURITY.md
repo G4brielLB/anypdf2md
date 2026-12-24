@@ -9,10 +9,10 @@ Fixes are released for the latest version only.
 ## Security model
 
 - **PDFs are untrusted.** Exported HTML is sanitized, and figures are read only from the backend's own output. The converters (MinerU, Docling, Marker) are third-party programs that parse the file, so keep them updated.
-- **Converted text is untrusted too.** A PDF can contain hidden instructions aimed at an LLM. Treat the output as data.
-- **The Web UI is for the local user.** It binds to localhost and rejects requests from other sites. It has no login, so do not expose it through a proxy or tunnel.
+- **Converted text is untrusted too.** A PDF can contain hidden instructions aimed at an LLM. Text that `anypdf2md` recovers must be visible on the page, and remote images, active HTML, and code blocks for Obsidian plugins are disabled, but converters may still include hidden text. Treat the output as data.
+- **The Web UI is for the local user.** It binds to localhost and rejects requests from other sites. It has no login, so do not expose it through a proxy or tunnel, and remember that other accounts on the same computer can use it while it is open.
 - **Content stays local by default.** External LLM APIs require explicit opt-in. DOI lookup sends only the DOI to CrossRef and can be disabled with `--no-fetch-doi`.
-- **The configuration file is trusted.** It sets which programs are run and is also loaded from the current folder, so do not run the tool inside folders you do not trust.
+- **The configuration file is trusted.** It sets which programs are run and where pages may be sent. It is only loaded from your user folder (`~/.config/anypdf2md/config.toml`, or `%APPDATA%\anypdf2md\config.toml` on Windows) or from `--config`. A `config.toml` in the current folder is ignored, with a notice.
 
 ## Dependency audits
 

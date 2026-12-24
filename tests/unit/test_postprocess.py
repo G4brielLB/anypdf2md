@@ -24,7 +24,7 @@ def test_noise_postprocessor_removes_watermarks_page_numbers_and_running_headers
                 "Except for this watermark, it is identical to the accepted version; "
                 "available on IEEE Xplore."
             ),
-            "Authorized licensed use limited to: University of Exeter. Restrictions apply.",
+            "Authorized licensed use limited to: Example University. Restrictions apply.",
             "<!-- page: 1 -->",
             "Running Journal Header 2024",
             "# Deep Vision for Smart Farms",

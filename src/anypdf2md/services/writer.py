@@ -17,6 +17,7 @@ from anypdf2md.domain.models import (
 from anypdf2md.domain.protocols import PdfCompressor, ReportRenderer
 from anypdf2md.services.file_hash import sha256_of_file
 from anypdf2md.services.report import MarkdownReportRenderer
+from anypdf2md.services.user_edits import back_up, recorded_hashes, was_edited
 
 
 class FilesystemArticleWriter:
@@ -55,6 +56,13 @@ class FilesystemArticleWriter:
         figures_dir.mkdir(parents=True, exist_ok=True)
 
         note_path = article_dir / f"{citekey}.md"
+        meta_path = article_dir / "meta.json"
+        known_hashes = recorded_hashes(meta_path)
+        if was_edited(note_path, known_hashes):
+            backup = back_up(note_path)
+            document.warnings.append(
+                f"The note had changes, so the previous version was kept as {backup.name}."
+            )
         note_path.write_text(note_markdown, encoding="utf-8")
 
         html_path: Path | None = None
@@ -67,12 +75,20 @@ class FilesystemArticleWriter:
                 (figures_dir / fig.filename).write_bytes(fig.image_bytes)
 
         source_hash = sha256_of_file(document.source_pdf)
-        pdf_path, orig_bytes, final_bytes = self._handle_source_pdf(
-            document.source_pdf,
-            article_dir / f"{citekey}.pdf",
-        )
+        stored_pdf = article_dir / f"{citekey}.pdf"
+        if (
+            self._config.conversion.pdf_action != PdfAction.NONE
+            and not stored_pdf.is_symlink()
+            and was_edited(stored_pdf, known_hashes)
+            and sha256_of_file(stored_pdf) != source_hash
+        ):
+            backup = back_up(stored_pdf)
+            document.warnings.append(
+                f"The stored PDF had changes, so it was kept as {backup.name}."
+            )
+        pdf_path, orig_bytes, final_bytes = self._handle_source_pdf(document.source_pdf, stored_pdf)
+        generated = [note_path, *([pdf_path] if pdf_path and not pdf_path.is_symlink() else [])]
 
-        meta_path = article_dir / "meta.json"
         meta_payload = {
             "citekey": citekey,
             "source_pdf": str(document.source_pdf),
@@ -86,6 +102,7 @@ class FilesystemArticleWriter:
             "reviewed_by_llm": reviewed_by_llm,
             "pdf_original_bytes": orig_bytes,
             "pdf_final_bytes": final_bytes,
+            "generated_sha256": {path.name: sha256_of_file(path) for path in generated},
             "generated_at": datetime.now(UTC).isoformat(),
             "metadata": document.metadata.to_dict(),
         }

@@ -6,7 +6,7 @@ from anypdf2md.domain.models import ConversionResult, IssueSeverity, QualityIssu
 from anypdf2md.quality.review_policy import PageReviewPolicy
 
 _SEVERITY_ORDER = (IssueSeverity.ERROR, IssueSeverity.WARNING, IssueSeverity.INFO)
-_SNIPPET_LENGTH = 100
+_SNIPPET_LENGTH = 1000
 
 
 class MarkdownReportRenderer:

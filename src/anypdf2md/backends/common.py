@@ -15,7 +15,7 @@ from anypdf2md.text_patterns import DOI_RE, HEADING_RE, MATH_RE
 # No word boundaries: dates come as "D:20240501..." and file names as "paper2024v2"
 _EMBEDDED_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
 _MD_TABLE_RE = re.compile(
-    r"(?:^\|.+\|\s*\n^\|[\s:|-]+\|\s*\n(?:^\|.+\|\s*(?:\n|$))+)",
+    r"(?:^\|.+\|\s*\n^\|[\s:|-]+\|\s*\n(?:^\|.+\|\s*(?:\n|$))*)",
     re.MULTILINE,
 )
 _HTML_TABLE_RE = re.compile(r"<table\b[\s\S]*?</table>", re.IGNORECASE)

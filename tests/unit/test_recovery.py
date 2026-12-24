@@ -1,0 +1,167 @@
+"""Content that MinerU leaves out must come back from the PDF, or at least as a picture."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from anypdf2md.backends.mineru_layout import Block, locate_blocks
+from anypdf2md.backends.recovery import MissingContentRecovery
+
+_WIDTH, _HEIGHT = 600, 800
+Text = tuple[float, float, str]
+
+
+def _pdf(path: Path, pages: list[list[Text]]) -> Path:
+    """Write a PDF with text at (x, y from the top), in 12 pt Helvetica."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", ""]
+    objects.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    kids = []
+    for texts in pages:
+        stream = "".join(
+            f"BT /F1 12 Tf {x} {_HEIGHT - y} Td ({text}) Tj ET\n" for x, y, text in texts
+        )
+        kids.append(f"{len(objects) + 1} 0 R")
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_WIDTH} {_HEIGHT}] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objects) + 2} 0 R >>"
+        )
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}endstream")
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    body, offsets = "%PDF-1.4\n", []
+    for number, item in enumerate(objects, start=1):
+        offsets.append(len(body))
+        body += f"{number} 0 obj\n{item}\nendobj\n"
+    xref = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    size = len(objects) + 1
+    path.write_text(
+        f"{body}xref\n0 {size}\n0000000000 65535 f \n{xref}"
+        f"trailer << /Size {size} /Root 1 0 R >>\nstartxref\n{len(body)}\n%%EOF\n",
+        encoding="latin-1",
+    )
+    return path
+
+
+def _block(page: int, kind: str, top: float, bottom: float, text: str = "") -> Block:
+    left, right = 40 / _WIDTH, 560 / _WIDTH
+    box = (left, top / _HEIGHT, right, bottom / _HEIGHT)
+    return Block(page=page, kind=kind, bbox=box, texts=(text,) if text else ())
+
+
+def _run(
+    tmp_path: Path,
+    markdown: str,
+    blocks: list[Block],
+    pages: list[list[Text]],
+    *,
+    running_text: bool = False,
+) -> tuple[str, list[str]]:
+    locate_blocks(markdown, blocks)
+    recovery = MissingContentRecovery(markdown, blocks, tmp_path)
+    result = recovery.run(
+        _pdf(tmp_path / "x.pdf", pages),
+        range(1, len(pages) + 1),
+        trust_text_layer=True,
+        running_text=running_text,
+    )
+    return result, recovery.warnings
+
+
+_QUESTION = "What is the share of students below the average weight?"
+_NEXT = "The next question starts here with its own statement."
+
+
+def test_text_outside_every_block_returns_below_the_text_above_it(tmp_path: Path) -> None:
+    blocks = [_block(1, "text", 285, 305, _QUESTION), _block(1, "text", 485, 505, _NEXT)]
+    page: list[Text] = [
+        (50, 300, _QUESTION),
+        (50, 330, "A"),
+        (75, 330, "10"),
+        (50, 350, "B"),
+        (75, 350, "20"),
+        (50, 500, _NEXT),
+    ]
+
+    result, warnings = _run(tmp_path, f"{_QUESTION}\n\n{_NEXT}", blocks, [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", _QUESTION, "A 10", "B 20", _NEXT]
+    assert len(warnings) == 1
+    assert "Page 1" in warnings[0]
+
+
+def test_nothing_changes_when_every_line_is_in_a_block(tmp_path: Path) -> None:
+    blocks = [_block(1, "text", 285, 305, _QUESTION)]
+    result, warnings = _run(tmp_path, _QUESTION, blocks, [[(50, 300, _QUESTION)]])
+    assert result == f"<!-- page: 1 -->\n\n{_QUESTION}"
+    assert warnings == []
+
+
+def test_stacked_text_becomes_a_picture(tmp_path: Path) -> None:
+    blocks = [_block(1, "text", 285, 305, _QUESTION)]
+    fraction: list[Text] = [(50, 340, "1234"), (50, 347, "5678")]
+    result, _ = _run(tmp_path, _QUESTION, blocks, [[(50, 300, _QUESTION), *fraction]])
+    assert "![Picture from page 1](images/recovered_p1_" in result
+    assert "1234" not in result
+    assert len(list((tmp_path / "images").glob("*.png"))) == 1
+
+
+def test_repeated_page_headers_are_not_recovered(tmp_path: Path) -> None:
+    texts = [f"Paragraph {word} with enough letters to be found." for word in ("one", "two", "six")]
+    blocks = [_block(i, "text", 285, 305, text) for i, text in enumerate(texts, start=1)]
+    pages: list[list[Text]] = [
+        [(50, 30, f"Annual report {i}"), (50, 300, text)] for i, text in enumerate(texts, start=1)
+    ]
+    result, warnings = _run(tmp_path, "\n\n".join(texts), blocks, pages)
+    assert "Annual report" not in result
+    assert warnings == []
+
+
+@pytest.mark.parametrize("running_text", [True, False])
+def test_unique_headers_return_only_when_asked(tmp_path: Path, running_text: bool) -> None:
+    blocks = [
+        _block(1, "header", 20, 40, "Request for Taxpayer Number"),
+        _block(1, "text", 285, 305, _QUESTION),
+    ]
+    page: list[Text] = [(50, 35, "Request for Taxpayer Number"), (50, 300, _QUESTION)]
+    result, _ = _run(tmp_path, _QUESTION, blocks, [page], running_text=running_text)
+    assert ("Request for Taxpayer Number" in result) is running_text
+
+
+def test_blank_page_is_silent(tmp_path: Path) -> None:
+    blocks = [_block(1, "text", 285, 305, _QUESTION)]
+    result, warnings = _run(tmp_path, _QUESTION, blocks, [[(50, 300, _QUESTION)], []])
+    assert "page: 2" not in result
+    assert warnings == []
+
+
+def test_large_scanned_table_keeps_its_picture(tmp_path: Path) -> None:
+    table = "<table><tr><td>1</td></tr></table>"
+    blocks = [_block(1, "table", 100, 700, table)]
+    blocks[0].image = "images/t.webp"
+    result, _ = _run(tmp_path, table, blocks, [[]])
+    assert result.endswith(f"{table}\n\n![Scanned table](images/t.webp)")
+
+
+def test_text_missing_from_a_table_returns_with_its_picture(tmp_path: Path) -> None:
+    table = "<table><tr><td>Requisition number</td></tr></table>"
+    blocks = [_block(1, "table", 100, 700, table)]
+    blocks[0].image = "images/t.webp"
+    page: list[Text] = [(50, 120, "Order for commercial products"), (50, 200, "Requisition number")]
+    result, warnings = _run(tmp_path, table, blocks, [page])
+    assert result.endswith("Order for commercial products\n\n![Table from page 1](images/t.webp)")
+    assert len(warnings) == 1
+
+
+def test_repeated_title_is_found_on_its_own_page() -> None:
+    markdown = "Contents list\n\nSafety\n\nIntro text\n\n## Safety\n\nWear a helmet"
+    blocks = [
+        _block(1, "text", 0, 1, "Contents list"),
+        _block(1, "text", 1, 2, "Safety"),
+        _block(2, "text", 0, 1, "Intro text"),
+        _block(3, "paragraph_title", 0, 1, "Safety"),
+        _block(3, "text", 1, 2, "Wear a helmet"),
+    ]
+    locate_blocks(markdown, blocks)
+    assert blocks[1].start == markdown.index("Safety")
+    assert blocks[3].start == markdown.index("## Safety")

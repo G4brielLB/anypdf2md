@@ -61,6 +61,8 @@ flowchart LR
 
 Each built-in backend reports the exact page of its output (MinerU's zip bundle, Marker's paginated output, Docling's page breaks) by inserting `<!-- page: N -->` lines (`page_markers.py`). `PageAlignmentPostProcessor` removes them and fills `Document.pages` and `Document.page_starts`. After metadata extraction and quality checks, `PageMarkerPostProcessor` writes them back.
 
+For MinerU, `mineru_layout.py` finds each detected block in the Markdown, and `recovery.py` compares the blocks with the PDF text layer to put back what was left out. Uncertain cases, such as stacked fractions, are kept as pictures.
+
 If a backend does not report pages, they are estimated from the PDF text. Estimates are used for warnings and `--review`, but never written as markers.
 
 ---

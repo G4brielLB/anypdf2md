@@ -12,6 +12,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from anypdf2md.config.settings import DocumentType, NoteConfig, NoteMode, PathsConfig, PdfAction
 from anypdf2md.domain.models import Document
+from anypdf2md.services.title_heading import without_title_heading
 
 _PRESERVED_BLOCKS: tuple[str, ...] = (
     "reading-notes",
@@ -75,7 +76,7 @@ class JinjaNoteRenderer:
             citekey=citekey,
             title=title,
             abstract=document.metadata.abstract.strip(),
-            body_markdown=document.markdown.strip(),
+            body_markdown=without_title_heading(document.markdown.strip(), title),
             document=document,
         )
 

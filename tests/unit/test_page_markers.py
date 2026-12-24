@@ -13,7 +13,8 @@ import pytest
 
 from anypdf2md.backends.docling_converter import _PAGE_BREAK, DoclingConverter
 from anypdf2md.backends.marker import MarkerBackend
-from anypdf2md.backends.mineru import MinerUBackend, find_page_starts
+from anypdf2md.backends.mineru import MinerUBackend
+from anypdf2md.backends.mineru_layout import locate_blocks, page_starts, read_blocks
 from anypdf2md.config.settings import AppConfig
 from anypdf2md.domain.models import Document, Figure, Section
 from anypdf2md.page_markers import insert_page_markers, split_page_markers
@@ -74,7 +75,9 @@ def test_mineru_page_starts_ignore_ambiguous_and_merged_blocks() -> None:
         },
         {"page_idx": 2, "blocks": [_block("", image_source="images/page_2_image_0.webp")]},
     ]
-    starts = find_page_starts(markdown, pages)
+    blocks = read_blocks(pages)
+    locate_blocks(markdown, blocks)
+    starts = page_starts(blocks)
     assert starts == {
         1: 0,
         2: markdown.index("Table 1"),
@@ -112,7 +115,7 @@ def test_marker_page_separators_become_markers(tmp_path: Path) -> None:
     separator = "-" * 48
     text = f"\n\n{{0}}{separator}\n\n# T\n\n{{1}}{separator}\n\nB"
     (tmp_path / "x.md").write_text(text, encoding="utf-8")
-    output = MarkerBackend()._read_output(tmp_path)
+    output = MarkerBackend()._read_output(tmp_path, tmp_path / "x.pdf")
     assert output is not None
     assert split_page_markers(output[0])[1] == {1: "# T", 2: "B"}
 

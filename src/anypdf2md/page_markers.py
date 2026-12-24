@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import pairwise
 
 _MARKER_RE = re.compile(r"^<!-- page: (\d+) -->$", re.MULTILINE)
 # What may sit between the two halves of a paragraph: markers, figures, tables, and their captions
@@ -53,6 +54,13 @@ def split_page_markers(markdown: str) -> tuple[str, dict[int, str], dict[int, in
         clean += text
         pages[number] = f"{pages[number]}\n\n{text}" if number in pages else text
     return clean, pages, starts
+
+
+def split_marked_pages(markdown: str) -> list[str]:
+    """Return the text of each page, still with its marker."""
+    offsets = [0, *(match.start() for match in _MARKER_RE.finditer(markdown)), len(markdown)]
+    pages = [markdown[start:end] for start, end in pairwise(offsets)]
+    return [page for page in pages if page.strip()]
 
 
 def join_page_ranges(parts: Iterable[str]) -> str:

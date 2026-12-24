@@ -12,6 +12,7 @@ from markdown_it import MarkdownIt
 from anypdf2md.config.settings import PathsConfig
 from anypdf2md.domain.models import Document
 from anypdf2md.services.html_sanitizer import sanitize_article_html
+from anypdf2md.services.title_heading import without_title_heading
 
 _DISPLAY_MATH_RE = re.compile(r"\$\$([\s\S]+?)\$\$")
 _INLINE_MATH_RE = re.compile(r"(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)")
@@ -35,9 +36,9 @@ class JinjaHtmlRenderer:
         )
         template = env.get_template(template_path.name)
 
-        body_html = self._markdown_to_html(document.markdown)
         meta = document.metadata
         title = meta.title.strip() or document.source_pdf.stem
+        body_html = self._markdown_to_html(without_title_heading(document.markdown, title))
 
         # PDF content is untrusted: _markdown_to_html sanitizes it before it is marked safe
         from markupsafe import Markup

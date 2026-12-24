@@ -11,6 +11,9 @@ First public version.
 - Exact page markers in the Markdown.
 - Long PDFs are converted in parts that fit the computer's RAM, with a warning when memory is low.
 - `general` document type for reports, books, and other PDFs that are not papers.
+- Text that MinerU leaves out is recovered from the PDF, as text or as a picture, with a warning in the report.
+- Large scanned tables also keep their picture, because they may hide drawings.
+- Page numbers and running headers are only removed at the edges of a page, so numbers and short lines in the middle are kept.
 - Plugins: backends, post-processors, metadata extractors, and quality checkers from other packages.
 - Figures, merged-cell tables, LaTeX equations, bibliographic metadata, and a per-page quality report.
 - Optional review by any OpenAI-compatible vision LLM, local by default.

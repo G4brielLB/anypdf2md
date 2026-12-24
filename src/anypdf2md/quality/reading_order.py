@@ -6,6 +6,7 @@ import itertools
 import re
 
 from anypdf2md.domain.models import Document, IssueSeverity, QualityIssue
+from anypdf2md.pdf_pages import is_blank_page
 
 _TOP_SECTION_NUM_RE = re.compile(r"^(\d+)(?:\.)?\s+\S")
 _BROKEN_HYPHEN_INTERRUPTION_RE = re.compile(
@@ -39,7 +40,11 @@ class ReadingOrderChecker:
         # Per-page checks
         for page in document.pages:
             md = page.markdown
-            if document.page_count > 1 and page.char_count < 80:
+            if (
+                document.page_count > 1
+                and page.char_count < 80
+                and not is_blank_page(document.source_pdf, page.page_number)
+            ):
                 page.confidence = min(page.confidence, 0.3)
                 issues.append(
                     QualityIssue(

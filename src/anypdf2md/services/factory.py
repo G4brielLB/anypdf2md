@@ -146,7 +146,7 @@ def _quality_checkers(config: AppConfig) -> list[QualityChecker]:
     checkers: list[QualityChecker] = [
         ReadingOrderChecker(),
         TableQualityChecker(),
-        FigureCaptionChecker(),
+        FigureCaptionChecker(require_captions=is_paper),
         FrontmatterQualityChecker(require_bibliography=is_paper),
     ]
     if is_paper:

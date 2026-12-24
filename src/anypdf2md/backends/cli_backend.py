@@ -8,6 +8,7 @@ import tempfile
 import time
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import NamedTuple
 
 from anypdf2md.backends.child_env import converter_env
 from anypdf2md.backends.common import (
@@ -19,6 +20,14 @@ from anypdf2md.backends.common import (
 )
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document
+
+
+class BackendOutput(NamedTuple):
+    """What an external converter wrote."""
+
+    markdown: str
+    image_root: Path
+    warnings: tuple[str, ...] = ()
 
 
 class CliBackend(ABC):
@@ -48,10 +57,12 @@ class CliBackend(ABC):
         """Run the converter; override it to use more than one execution."""
         self._run([executable, *self._build_arguments(pdf_path, output_dir)])
 
-    def _read_output(self, output_dir: Path) -> tuple[str, Path] | None:
+    def _read_output(self, output_dir: Path, pdf_path: Path) -> BackendOutput | None:
         """Return the Markdown and the folder its image links are relative to."""
         md_file = next(iter(sorted(output_dir.rglob("*.md"))), None)
-        return (md_file.read_text(encoding="utf-8"), md_file.parent) if md_file else None
+        if md_file is None:
+            return None
+        return BackendOutput(md_file.read_text(encoding="utf-8"), md_file.parent)
 
     def is_available(self) -> bool:
         return self._resolve_executable() is not None
@@ -68,10 +79,10 @@ class CliBackend(ABC):
         with tempfile.TemporaryDirectory(prefix=f"anypdf2md_{self.name}_") as tmp_dir:
             output_dir = Path(tmp_dir)
             self._extract(executable, pdf_path, output_dir)
-            output = self._read_output(output_dir)
+            output = self._read_output(output_dir, pdf_path)
             if output is None:
                 raise RuntimeError(f"{self.label} produced no Markdown output for {pdf_path.name}")
-            raw_markdown, image_root = output
+            raw_markdown, image_root, warnings = output
             markdown, figures = collect_and_rewrite_figures(
                 raw_markdown,
                 image_root,
@@ -95,6 +106,7 @@ class CliBackend(ABC):
             figures=figures,
             tables=tables,
             metadata=metadata,
+            warnings=list(warnings),
             elapsed_seconds=time.perf_counter() - start,
         )
 

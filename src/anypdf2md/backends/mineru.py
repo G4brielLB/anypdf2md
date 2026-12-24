@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
-import re
 import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
 
-from anypdf2md.backends.cli_backend import CliBackend
+from pypdfium2 import PdfiumError
+
+from anypdf2md.backends.cli_backend import BackendOutput, CliBackend
 from anypdf2md.backends.common import count_pages
 from anypdf2md.backends.memory_plan import MemoryProfile, memory_notices, plan_page_ranges
-from anypdf2md.page_markers import insert_page_markers, join_page_ranges
+from anypdf2md.backends.mineru_layout import locate_blocks, read_blocks
+from anypdf2md.backends.recovery import MissingContentRecovery
+from anypdf2md.config.settings import DocumentType
+from anypdf2md.page_markers import join_page_ranges
 
 _CONTENT_FILE = "structured_content.json"
 # Measured with MinerU 4.4.6 on Apple Silicon: peaks of 3.5 to 4.6 GB for 7 to 9 pages,
@@ -20,8 +24,6 @@ _CONTENT_FILE = "structured_content.json"
 # The "flash" tier uses no models and stays under 0.5 GB.
 _MEMORY = MemoryProfile(base_gb=3.8, per_page_gb=0.1)
 _LIGHT_TIER = "flash"
-# What may come before the text of a block that starts a paragraph or heading
-_BLOCK_START_RE = re.compile(r"(?:\A|\n\n)(?:#{1,6} )?\Z")
 
 
 class MinerUBackend(CliBackend):
@@ -72,7 +74,7 @@ class MinerUBackend(CliBackend):
                 archive = next(Path(tmp_dir).rglob("*.zip"))
                 with zipfile.ZipFile(archive) as bundle:
                     content: Any = json.loads(bundle.read(_CONTENT_FILE))
-                mode = content["extensions"]["mineru"]["parse_mode"]
+                mode = _parse_mode(content)
             except Exception:  # Only an improvement: without it, MinerU decides for each part
                 return "auto"
         return mode if mode in {"txt", "ocr"} else "auto"
@@ -94,67 +96,44 @@ class MinerUBackend(CliBackend):
         arguments += ["--format", "zip", "--ocr-mode", ocr_mode]
         return [*arguments, "--tier", tier] if tier else arguments
 
-    def _read_output(self, output_dir: Path) -> tuple[str, Path] | None:
+    def _read_output(self, output_dir: Path, pdf_path: Path) -> BackendOutput | None:
         """Read one zip bundle per part; image names carry the page, so they never collide."""
         merged_dir = output_dir / "merged"
         parts: list[str] = []
+        warnings: list[str] = []
         for archive in sorted(output_dir.rglob("*.zip")):
             with zipfile.ZipFile(archive) as bundle:
                 bundle.extractall(merged_dir)
-            markdown = self._read_bundle(merged_dir)
-            if markdown is None:
+            output = self._read_bundle(merged_dir, pdf_path)
+            if output is None:
                 return None
-            parts.append(markdown)
-        return (join_page_ranges(parts), merged_dir) if parts else None
+            parts.append(output.markdown)
+            warnings += output.warnings
+        if not parts:
+            return None
+        return BackendOutput(join_page_ranges(parts), merged_dir, tuple(warnings))
 
-    def _read_bundle(self, folder: Path) -> str | None:
-        """Return the Markdown with markers, since the bundle tells the page of every block."""
-        output = super()._read_output(folder)
+    def _read_bundle(self, folder: Path, pdf_path: Path) -> BackendOutput | None:
+        """Add page markers and recovered content, since the bundle tells where every block is."""
+        output = super()._read_output(folder, pdf_path)
         if output is None:
             return None
-        markdown, _ = output
         try:
             content: Any = json.loads((folder / _CONTENT_FILE).read_text(encoding="utf-8"))
-            page_starts = find_page_starts(markdown, content["pages"])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return markdown  # Pages are estimated later
-        return insert_page_markers(markdown, page_starts)
+            blocks = read_blocks(content["pages"])
+            locate_blocks(output.markdown, blocks)
+            recovery = MissingContentRecovery(output.markdown, blocks, folder)
+            markdown = recovery.run(
+                pdf_path,
+                [int(page["page_idx"]) + 1 for page in content["pages"]],
+                trust_text_layer=_parse_mode(content) == "txt",
+                running_text=self._config.document_type == DocumentType.GENERAL,
+            )
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, PdfiumError):
+            return output  # Pages are estimated later
+        return output._replace(markdown=markdown, warnings=tuple(recovery.warnings))
 
 
-def find_page_starts(markdown: str, pages: list[dict[str, Any]]) -> dict[int, int]:
-    """Locate the first block of each page, using only blocks that appear once in the Markdown.
-
-    A paragraph that continues on the next page is a single block, so it stays on the page where
-    it begins.
-    """
-    starts: dict[int, int] = {}
-    previous = -1
-    for page in pages:
-        index = int(page["page_idx"])
-        offsets = (
-            _unique_block_offset(markdown, text)
-            for block in page["blocks"]
-            for text in _block_texts(block)
-        )
-        start = min((o for o in offsets if o is not None and o > previous), default=None)
-        if start is not None:
-            starts[index + 1] = previous = start
-    return starts
-
-
-def _block_texts(block: dict[str, Any]) -> list[str]:
-    """Return every piece of a block that may open a page: text, image, or caption."""
-    texts = [block.get("content"), *(c.get("content") for c in block.get("captions", []))]
-    if block.get("image_source"):
-        texts.append(f"![]({block['image_source']})")
-    return [text.strip() for text in texts if isinstance(text, str) and text.strip()]
-
-
-def _unique_block_offset(markdown: str, text: str) -> int | None:
-    offset = markdown.find(text)
-    if offset < 0 or markdown.find(text, offset + 1) >= 0:
-        return None
-    prefix = _BLOCK_START_RE.search(markdown, max(0, offset - 9), offset)
-    if prefix is None:
-        return None
-    return offset - len(prefix.group(0).lstrip("\n"))
+def _parse_mode(content: Any) -> str:
+    """Return "txt" or "ocr", as MinerU decided for the document."""
+    return str(content.get("extensions", {}).get("mineru", {}).get("parse_mode", ""))

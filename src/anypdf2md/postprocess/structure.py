@@ -55,6 +55,40 @@ _STANDALONE_CANONICAL_RE = re.compile(
 _BRACKET_DISPLAY_MATH_RE = re.compile(r"\\\[([\s\S]+?)\\\]")
 _PAREN_INLINE_MATH_RE = re.compile(r"\\\((.+?)\\\)")
 
+# "§ 2º O" read as a formula: § $2^{\\circ}O$
+_LEGAL_ORDINAL_RE = re.compile(
+    r"((?:§|\bart\.?)\s*)\$\s*(\d+)\s*\^\s*\{?\\circ\}?\s*(\w?)\s*\$\s*", re.IGNORECASE
+)
+
+
+def _format_ordinal(match: re.Match[str]) -> str:
+    prefix, number, article = match.groups()
+    return f"{prefix}{number}º {article + ' ' if article else ''}"
+
+
+_ORDERED_ITEM_RE = re.compile(r"(\d{1,9})\. (?=\S)")
+
+
+def _keep_item_numbers(markdown: str) -> str:
+    """Escape list numbers that follow a gap, because Markdown viewers would renumber them."""
+    result: list[str] = []
+    expected: int | None = None
+    for line in markdown.split("\n"):
+        match = _ORDERED_ITEM_RE.match(line)
+        if match is None:
+            result.append(line)
+            if line.strip() and not line.startswith(" "):
+                expected = None
+            continue
+        number = int(match.group(1))
+        if expected is None or number == expected:
+            result.append(line)
+            expected = number + 1
+        else:
+            result += ["", f"{number}\\. {line[match.end() :]}", ""]
+            expected = None
+    return "\n".join(result)
+
 
 class AcademicStructurePostProcessor:
     """Normalizes section heading levels (##, ###, ####) and LaTeX delimiters."""
@@ -65,6 +99,8 @@ class AcademicStructurePostProcessor:
 
     def process(self, document: Document) -> Document:
         text = self._normalize_math_delimiters(document.markdown)
+        text = _LEGAL_ORDINAL_RE.sub(_format_ordinal, text)
+        text = _keep_item_numbers(text)
         text, sections = self._normalize_headings(text)
         document.markdown = text
         document.sections = sections

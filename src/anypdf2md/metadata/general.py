@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from anypdf2md.domain.models import Document, Metadata
-from anypdf2md.metadata.title import resolve_title
+from anypdf2md.metadata.title import resolve_general_title
 
 
 class GeneralMetadataExtractor:
@@ -15,6 +15,6 @@ class GeneralMetadataExtractor:
 
     def extract(self, document: Document) -> Metadata:
         meta = document.metadata
-        meta.title = resolve_title(document)
+        meta.title = resolve_general_title(document)
         meta.doi = ""
         return meta

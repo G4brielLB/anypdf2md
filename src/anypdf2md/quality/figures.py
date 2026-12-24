@@ -7,7 +7,7 @@ import re
 from anypdf2md.domain.models import Document, IssueSeverity, QualityIssue
 
 _CAPTION_LINE_RE = re.compile(
-    r"^(?:\*\*|__)?(?:Figure|Fig\.?|Figura|FIG\.?)\s*(\d+)[A-Za-z]?"
+    r"^(?:\*\*|__)?(?:Figure|Fig\.?|Figura|FIG\.?)\s*(\d+(?:[.-]\d+)*)[A-Za-z]?"
     r"(?:[\.:\u2014\u2013-]\s*|\s+)\S+",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -17,22 +17,25 @@ _FIGURE_LINK_RE = re.compile(r"!\[[^\]]*\]\(figures/([^)]+)\)")
 class FigureCaptionChecker:
     """Compares extracted figure assets against figure captions and Markdown links."""
 
+    def __init__(self, *, require_captions: bool = True) -> None:
+        self._require_captions = require_captions
+
     @property
     def name(self) -> str:
         return "figure-captions"
 
     def check(self, document: Document) -> list[QualityIssue]:
         issues: list[QualityIssue] = []
-        caption_pages: dict[int, int] = {}
+        caption_pages: dict[str, int] = {}
 
         if document.pages:
             for page in document.pages:
                 for match in _CAPTION_LINE_RE.finditer(page.markdown):
-                    fig_num = int(match.group(1))
+                    fig_num = match.group(1)
                     caption_pages.setdefault(fig_num, page.page_number)
         else:
             for match in _CAPTION_LINE_RE.finditer(document.markdown):
-                fig_num = int(match.group(1))
+                fig_num = match.group(1)
                 caption_pages.setdefault(fig_num, 1)
 
         extracted_count = len(document.figures)
@@ -45,7 +48,7 @@ class FigureCaptionChecker:
                     code="FIGURE_COUNT_MISMATCH",
                     message=(
                         f"Detected {caption_count} figure caption(s) (numbers "
-                        f"{sorted(caption_pages.keys())}) but only {extracted_count} figure "
+                        f"{', '.join(caption_pages)}) but only {extracted_count} figure "
                         "image(s) were extracted."
                     ),
                     severity=IssueSeverity.WARNING,
@@ -53,7 +56,7 @@ class FigureCaptionChecker:
                     checker=self.name,
                 )
             )
-        elif caption_count > 0 and extracted_count > caption_count:
+        elif self._require_captions and caption_count > 0 and extracted_count > caption_count:
             issues.append(
                 QualityIssue(
                     code="EXTRA_FIGURES_EXTRACTED",
@@ -79,7 +82,7 @@ class FigureCaptionChecker:
                         checker=self.name,
                     )
                 )
-            if not fig.caption.strip():
+            if self._require_captions and not fig.caption.strip():
                 issues.append(
                     QualityIssue(
                         code="FIGURE_MISSING_CAPTION",

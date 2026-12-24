@@ -25,14 +25,18 @@ def test_noise_postprocessor_removes_watermarks_page_numbers_and_running_headers
                 "available on IEEE Xplore."
             ),
             "Authorized licensed use limited to: University of Exeter. Restrictions apply.",
+            "<!-- page: 1 -->",
             "Running Journal Header 2024",
             "# Deep Vision for Smart Farms",
             "17201",
-            "Running Journal Header 2024",
+            "<!-- page: 2 -->",
+            "Running Journal Header 2025",
             "Real paragraph content stays intact.",
-            "Running Journal Header 2024",
             "17202",
-            "Running Journal Header 2024",
+            "<!-- page: 3 -->",
+            "## Running Journal Header 2024",
+            "1935",
+            "Last paragraph.",
         ]
     )
     doc = Document(
@@ -47,6 +51,7 @@ def test_noise_postprocessor_removes_watermarks_page_numbers_and_running_headers
     assert "Authorized licensed use" not in processed.markdown
     assert "Running Journal Header 2024" not in processed.markdown
     assert "17201" not in processed.markdown
+    assert "1935" in processed.markdown  # A number that does not follow the pages is content
     assert "# Deep Vision for Smart Farms" in processed.markdown
     assert "Real paragraph content stays intact." in processed.markdown
 

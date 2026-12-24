@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from anypdf2md.backends.cli_backend import CliBackend
+from anypdf2md.backends.cli_backend import BackendOutput, CliBackend
 from anypdf2md.page_markers import page_marker
 
 # Written by --paginate_output, with a zero-based page number
@@ -36,12 +36,11 @@ class MarkerBackend(CliBackend):
             arguments.append("--disable_ocr")
         return arguments
 
-    def _read_output(self, output_dir: Path) -> tuple[str, Path] | None:
-        output = super()._read_output(output_dir)
+    def _read_output(self, output_dir: Path, pdf_path: Path) -> BackendOutput | None:
+        output = super()._read_output(output_dir, pdf_path)
         if output is None:
             return None
-        markdown, image_root = output
-        return (
-            _PAGE_SEPARATOR_RE.sub(lambda m: page_marker(int(m.group(1)) + 1), markdown),
-            image_root,
+        markdown = _PAGE_SEPARATOR_RE.sub(
+            lambda m: page_marker(int(m.group(1)) + 1), output.markdown
         )
+        return output._replace(markdown=markdown)

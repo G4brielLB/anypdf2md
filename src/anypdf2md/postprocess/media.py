@@ -25,6 +25,7 @@ class FigureAndTablePostProcessor:
         figures_by_name = {fig.filename: fig for fig in document.figures}
         blocks = [b.strip() for b in re.split(r"\n{2,}", document.markdown.strip()) if b.strip()]
 
+        captions = self._match_captions(blocks)
         updated_blocks: list[str] = []
         for idx, block in enumerate(blocks):
             img_match = _IMAGE_BLOCK_RE.match(block)
@@ -34,7 +35,7 @@ class FigureAndTablePostProcessor:
 
             current_alt = img_match.group(1).strip()
             filename = img_match.group(2).strip()
-            caption = self._find_adjacent_caption(blocks, idx)
+            caption = captions.get(idx, "")
 
             if caption:
                 short_alt = self._clean_alt_text(caption)
@@ -54,14 +55,27 @@ class FigureAndTablePostProcessor:
         document.markdown = re.sub(r"\n{3,}", "\n\n", joined).strip()
         return document
 
-    @staticmethod
-    def _find_adjacent_caption(blocks: list[str], img_idx: int) -> str:
-        for neighbor_idx in (img_idx + 1, img_idx - 1):
-            if 0 <= neighbor_idx < len(blocks):
-                candidate = blocks[neighbor_idx].replace("\n", " ").strip()
-                if _FIGURE_CAPTION_RE.match(candidate):
-                    return candidate
-        return ""
+    @classmethod
+    def _match_captions(cls, blocks: list[str]) -> dict[int, str]:
+        """Give each caption to a single image, following the side the document uses most."""
+        lines = [re.sub(r"\s+", " ", block) for block in blocks]
+        is_caption = [bool(_FIGURE_CAPTION_RE.match(line)) for line in lines]
+        images = [i for i, block in enumerate(blocks) if _IMAGE_BLOCK_RE.match(block)]
+
+        def _has(index: int) -> bool:
+            return 0 <= index < len(blocks) and is_caption[index]
+
+        below = sum(_has(i + 1) and not _has(i - 1) for i in images)
+        above = sum(_has(i - 1) and not _has(i + 1) for i in images)
+        sides = (1, -1) if below >= above else (-1, 1)
+        matched: dict[int, str] = {}
+        used: set[int] = set()
+        for side in sides:
+            for i in images:
+                if i not in matched and _has(i + side) and i + side not in used:
+                    matched[i] = lines[i + side]
+                    used.add(i + side)
+        return matched
 
     @staticmethod
     def _clean_alt_text(caption: str) -> str:

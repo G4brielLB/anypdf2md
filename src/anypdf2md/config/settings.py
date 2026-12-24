@@ -216,4 +216,11 @@ def load_config(config_path: Path | None = None) -> AppConfig:
             raise FileNotFoundError(f"Config file not found: {path}")
         return AppConfig()
     with path.open("rb") as fh:
-        return AppConfig.model_validate(tomllib.load(fh))
+        try:
+            data = tomllib.load(fh)
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(
+                f"Invalid configuration file {path}: {exc}. "
+                "Write Windows paths in single quotes: 'C:\\Users\\me\\Papers'"
+            ) from exc
+    return AppConfig.model_validate(data)

@@ -2,6 +2,8 @@
 # Copy this file to `~/.config/anypdf2md/config.toml` (`%APPDATA%\anypdf2md\config.toml` on Windows),
 # or pass another file with `--config`. Files in the current folder are not loaded by themselves.
 
+# Write Windows paths in single quotes: 'C:\Users\me\Papers'
+
 [paths]
 # Default output folder for regular reference conversions (empty uses ./output)
 default_output_dir = ""

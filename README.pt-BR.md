@@ -188,6 +188,8 @@ max_upload_mb = 1024            # limite total por lote na interface gráfica
 > **Dica macOS (iCloud Drive)**: no TOML entre aspas, use o caminho **sem** barras invertidas (`\`):
 > `"/Users/<voce>/Library/Mobile Documents/iCloud~md~obsidian/Documents/MeuVault"`.
 
+> **Dica Windows**: escreva os caminhos entre aspas simples: `'C:\Users\voce\Artigos'`.
+
 Ordem de busca da configuração: `--config <arquivo>` → `~/.config/anypdf2md/config.toml` → padrões embutidos.
 
 ---

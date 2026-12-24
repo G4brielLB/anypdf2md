@@ -72,3 +72,12 @@ def test_example_config_documents_every_setting_with_its_default() -> None:
     assert AppConfig.model_validate(raw) == defaults
     for section, values in defaults.model_dump().items():
         assert set(raw[section]) == set(values), section
+
+
+def test_windows_paths_are_explained_and_accepted_in_single_quotes(tmp_path: Path) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text('[paths]\nvault_path = "C:\\Users\\me"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="single quotes"):
+        load_config(config)
+    config.write_text("[paths]\nvault_path = 'C:\\Users\\me'\n", encoding="utf-8")
+    assert load_config(config).paths.vault_path == "C:\\Users\\me"

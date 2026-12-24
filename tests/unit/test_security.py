@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import importlib.util
 import shlex
+import sys
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -266,6 +267,7 @@ def test_ui_keeps_same_named_uploads_apart_and_never_symlinks_them(tmp_path: Pat
     assert configs[0].conversion.pdf_action == "copy"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the macOS picker needs a macOS folder name")
 def test_folder_picker_passes_path_as_argument_not_as_script(tmp_path: Path) -> None:
     folder = tmp_path / 'a\\" & (do shell script "x") & "'
     folder.mkdir()
@@ -281,6 +283,7 @@ def test_folder_picker_passes_path_as_argument_not_as_script(tmp_path: Path) -> 
     assert command[3] == str(folder.resolve())
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the launcher is only created on macOS")
 def test_macos_launcher_quotes_project_path() -> None:
     script = Path(__file__).resolve().parents[2] / "scripts" / "create_macos_app.py"
     spec = importlib.util.spec_from_file_location("create_macos_app", script)

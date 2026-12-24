@@ -194,7 +194,7 @@ For an external API, also set `allow_remote_host = true` and put the key in the 
 
 ## Configuration
 
-Copy [config.example.toml](https://github.com/G4brielLB/anypdf2md/blob/main/config.example.toml) to `~/.config/anypdf2md/config.toml` (`%APPDATA%\anypdf2md\config.toml` on Windows), or pass `--config <file>`. A file in the current folder is not loaded by itself, for your safety. It covers output folders, backends, citation keys, templates, and the LLM server.
+Copy [config.example.toml](https://github.com/G4brielLB/anypdf2md/blob/main/config.example.toml) to `~/.config/anypdf2md/config.toml` (`%APPDATA%\anypdf2md\config.toml` on Windows), or pass `--config <file>`. A file in the current folder is not loaded by itself, for your safety. On Windows, write paths in single quotes: `'C:\Users\me\Papers'`. The file covers output folders, backends, citation keys, templates, and the LLM server.
 
 Useful commands:
 

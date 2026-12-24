@@ -49,8 +49,8 @@ def test_ui_state_status_job_execution_and_path_allowlist(
     cfg_file.write_text(
         f"""
 [paths]
-default_output_dir = "{tmp_path / "refs"}"
-vault_path = "{tmp_path / "MyVault"}"
+default_output_dir = '{tmp_path / "refs"}'
+vault_path = '{tmp_path / "MyVault"}'
 articles_subdir = "Leituras/Artigos"
 
 [conversion]
@@ -62,7 +62,7 @@ backend = "docling"
     state = JobManager(config_path=cfg_file)
     status = collect_status(state.load_config())
     assert status["default_output_dir"].endswith("refs")
-    assert status["reading_output_dir"].endswith("MyVault/Leituras/Artigos")
+    assert Path(status["reading_output_dir"]).parts[-3:] == ("MyVault", "Leituras", "Artigos")
     assert status["defaults"]["reading_mode"] is False
 
     fake_doc = Document(

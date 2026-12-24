@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from anypdf2md.backends.child_env import converter_env
 from anypdf2md.backends.worker_process import WorkerProcess
 from anypdf2md.config.settings import ConversionConfig
 
@@ -25,7 +26,8 @@ class Converter:
             os._exit(7)
         if pdf_path.stem == "broken":
             raise ValueError("bad file")
-        return Document(pdf_path, "fake", f"{os.getpid()} {self.config.enable_ocr}")
+        env = os.environ.get("HF_DEACTIVATE_ASYNC_LOAD")
+        return Document(pdf_path, "fake", f"{os.getpid()} {self.config.enable_ocr} {env}")
 """
 
 
@@ -42,9 +44,10 @@ def test_worker_is_reused_and_receives_the_config(worker: WorkerProcess) -> None
     second = worker.convert(Path("b.pdf"))
     assert first.source_pdf == Path("maçã 1.pdf")
     assert first.markdown == second.markdown
-    pid, enable_ocr = first.markdown.split()
+    pid, enable_ocr, single_thread_load = first.markdown.split()
     assert int(pid) != os.getpid()
     assert enable_ocr == "False"
+    assert single_thread_load == "1"
 
 
 def test_conversion_error_keeps_the_worker_running(worker: WorkerProcess) -> None:
@@ -68,3 +71,10 @@ def test_hang_is_stopped_and_the_next_document_still_converts(worker: WorkerProc
     assert time.monotonic() - start < 20
     worker._config.backend_timeout_seconds = 60
     assert worker.convert(Path("a.pdf")).markdown
+
+
+def test_converter_env_keeps_the_choice_of_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HF_DEACTIVATE_ASYNC_LOAD", raising=False)
+    assert converter_env()["HF_DEACTIVATE_ASYNC_LOAD"] == "1"
+    monkeypatch.setenv("HF_DEACTIVATE_ASYNC_LOAD", "0")
+    assert converter_env()["HF_DEACTIVATE_ASYNC_LOAD"] == "0"

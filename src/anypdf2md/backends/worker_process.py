@@ -18,6 +18,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import BinaryIO, Protocol, cast
 
+from anypdf2md.backends.child_env import converter_env
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document
 
@@ -91,6 +92,7 @@ class WorkerProcess:
                 ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
+                env=converter_env(),
             )
             weakref.finalize(self, _stop, self._process)
         return self._process

@@ -9,6 +9,7 @@ import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+from anypdf2md.backends.child_env import converter_env
 from anypdf2md.backends.common import (
     build_summary_pages,
     collect_and_rewrite_figures,
@@ -99,6 +100,7 @@ class CliBackend(ABC):
             capture_output=True,
             text=True,
             timeout=self._config.backend_timeout_seconds,
+            env=converter_env(),
             check=False,
         )
         if proc.returncode != 0:

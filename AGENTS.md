@@ -33,4 +33,4 @@ Diretrizes obrigatórias para qualquer agente de IA trabalhando neste repositór
 
 ## Fluxo de Trabalho por Fases
 - Implemente **uma fase por vez** e aguarde a validação do usuário antes de iniciar a próxima.
-- Mantenha `README.md` e `config.example.toml` sempre sincronizados com o estado atual do código.
+- Mantenha `README.md` (inglês), `README.pt-BR.md` e `config.example.toml` sempre sincronizados com o estado atual do código.

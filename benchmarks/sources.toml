@@ -1,0 +1,30 @@
+# All papers are licensed CC BY 4.0. PDFs are downloaded, never committed.
+[[paper]]
+id = "2310.06825v1"
+title = "Mistral 7B"
+credit = "Jiang et al., 2023"
+
+[[paper]]
+id = "2501.17887v1"
+title = "Docling: An Efficient Open-Source Toolkit for AI-driven Document Conversion"
+credit = "Livathinos et al., 2025"
+
+[[paper]]
+id = "2401.04088v1"
+title = "Mixtral of Experts"
+credit = "Jiang et al., 2024"
+
+[[paper]]
+id = "2305.14314v1"
+title = "QLoRA: Efficient Finetuning of Quantized LLMs"
+credit = "Dettmers et al., 2023"
+
+[[paper]]
+id = "2312.00752v2"
+title = "Mamba: Linear-Time Sequence Modeling with Selective State Spaces"
+credit = "Gu and Dao, 2024"
+
+[[scan]]
+# Rasterized copy without a text layer, to simulate a scanned paper
+of = "2310.06825v1"
+dpi = 200

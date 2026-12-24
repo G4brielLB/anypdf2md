@@ -1,0 +1,782 @@
+{
+  "2310.06825v1/anypdf2md": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      15,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 7895,
+    "tokens_raw": 7895,
+    "seconds": 18.7,
+    "pages": 9
+  },
+  "2310.06825v1/docling": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 6919,
+    "tokens_raw": 6919,
+    "seconds": 10.8,
+    "pages": 9
+  },
+  "2310.06825v1/marker": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 8240,
+    "tokens_raw": 8240,
+    "seconds": 6.3,
+    "pages": 9
+  },
+  "2310.06825v1/mineru": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      15,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 7316,
+    "tokens_raw": 346269,
+    "seconds": 19.2,
+    "pages": 9
+  },
+  "2310.06825v1/pymupdf4llm": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 7227,
+    "tokens_raw": 7227,
+    "seconds": 3.3,
+    "pages": 9
+  },
+  "2501.17887v1/anypdf2md": {
+    "text": [
+      498,
+      500
+    ],
+    "order": [
+      70,
+      70
+    ],
+    "headings": [
+      16,
+      16
+    ],
+    "rows": [
+      4,
+      4
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 9188,
+    "tokens_raw": 9188,
+    "seconds": 12.2,
+    "pages": 8
+  },
+  "2501.17887v1/docling": {
+    "text": [
+      499,
+      500
+    ],
+    "order": [
+      69,
+      70
+    ],
+    "headings": [
+      16,
+      16
+    ],
+    "rows": [
+      4,
+      4
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 8371,
+    "tokens_raw": 8371,
+    "seconds": 8.3,
+    "pages": 8
+  },
+  "2501.17887v1/marker": {
+    "text": [
+      499,
+      500
+    ],
+    "order": [
+      67,
+      70
+    ],
+    "headings": [
+      16,
+      16
+    ],
+    "rows": [
+      4,
+      4
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 8790,
+    "tokens_raw": 8790,
+    "seconds": 5.0,
+    "pages": 8
+  },
+  "2501.17887v1/mineru": {
+    "text": [
+      498,
+      500
+    ],
+    "order": [
+      69,
+      70
+    ],
+    "headings": [
+      16,
+      16
+    ],
+    "rows": [
+      4,
+      4
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 8580,
+    "tokens_raw": 263034,
+    "seconds": 13.4,
+    "pages": 8
+  },
+  "2501.17887v1/pymupdf4llm": {
+    "text": [
+      499,
+      500
+    ],
+    "order": [
+      66,
+      70
+    ],
+    "headings": [
+      15,
+      16
+    ],
+    "rows": [
+      4,
+      4
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 9265,
+    "tokens_raw": 9265,
+    "seconds": 1.6,
+    "pages": 8
+  },
+  "2401.04088v1/anypdf2md": {
+    "text": [
+      257,
+      258
+    ],
+    "order": [
+      32,
+      32
+    ],
+    "headings": [
+      11,
+      11
+    ],
+    "rows": [
+      26,
+      26
+    ],
+    "math": [
+      3,
+      3
+    ],
+    "tokens": 10776,
+    "tokens_raw": 10776,
+    "seconds": 24.8,
+    "pages": 13
+  },
+  "2401.04088v1/docling": {
+    "text": [
+      258,
+      258
+    ],
+    "order": [
+      32,
+      32
+    ],
+    "headings": [
+      11,
+      11
+    ],
+    "rows": [
+      26,
+      26
+    ],
+    "math": [
+      0,
+      3
+    ],
+    "tokens": 9842,
+    "tokens_raw": 9842,
+    "seconds": 13.0,
+    "pages": 13
+  },
+  "2401.04088v1/marker": {
+    "text": [
+      256,
+      258
+    ],
+    "order": [
+      32,
+      32
+    ],
+    "headings": [
+      10,
+      11
+    ],
+    "rows": [
+      26,
+      26
+    ],
+    "math": [
+      2,
+      3
+    ],
+    "tokens": 12264,
+    "tokens_raw": 12264,
+    "seconds": 8.2,
+    "pages": 13
+  },
+  "2401.04088v1/mineru": {
+    "text": [
+      257,
+      258
+    ],
+    "order": [
+      32,
+      32
+    ],
+    "headings": [
+      11,
+      11
+    ],
+    "rows": [
+      26,
+      26
+    ],
+    "math": [
+      3,
+      3
+    ],
+    "tokens": 9903,
+    "tokens_raw": 1037286,
+    "seconds": 28.8,
+    "pages": 13
+  },
+  "2401.04088v1/pymupdf4llm": {
+    "text": [
+      256,
+      258
+    ],
+    "order": [
+      32,
+      32
+    ],
+    "headings": [
+      11,
+      11
+    ],
+    "rows": [
+      26,
+      26
+    ],
+    "math": [
+      0,
+      3
+    ],
+    "tokens": 10157,
+    "tokens_raw": 10157,
+    "seconds": 3.0,
+    "pages": 13
+  },
+  "2305.14314v1/anypdf2md": {
+    "text": [
+      1031,
+      1033
+    ],
+    "order": [
+      132,
+      132
+    ],
+    "headings": [
+      21,
+      21
+    ],
+    "rows": [
+      113,
+      113
+    ],
+    "math": [
+      6,
+      6
+    ],
+    "tokens": 26231,
+    "tokens_raw": 26231,
+    "seconds": 34.7,
+    "pages": 26
+  },
+  "2305.14314v1/docling": {
+    "text": [
+      1028,
+      1033
+    ],
+    "order": [
+      132,
+      132
+    ],
+    "headings": [
+      21,
+      21
+    ],
+    "rows": [
+      112,
+      113
+    ],
+    "math": [
+      0,
+      6
+    ],
+    "tokens": 24921,
+    "tokens_raw": 24921,
+    "seconds": 18.0,
+    "pages": 26
+  },
+  "2305.14314v1/marker": {
+    "text": [
+      1021,
+      1033
+    ],
+    "order": [
+      132,
+      132
+    ],
+    "headings": [
+      20,
+      21
+    ],
+    "rows": [
+      111,
+      113
+    ],
+    "math": [
+      4,
+      6
+    ],
+    "tokens": 26709,
+    "tokens_raw": 26709,
+    "seconds": 14.7,
+    "pages": 26
+  },
+  "2305.14314v1/mineru": {
+    "text": [
+      1031,
+      1033
+    ],
+    "order": [
+      132,
+      132
+    ],
+    "headings": [
+      21,
+      21
+    ],
+    "rows": [
+      113,
+      113
+    ],
+    "math": [
+      6,
+      6
+    ],
+    "tokens": 25548,
+    "tokens_raw": 251017,
+    "seconds": 41.2,
+    "pages": 26
+  },
+  "2305.14314v1/pymupdf4llm": {
+    "text": [
+      1007,
+      1033
+    ],
+    "order": [
+      132,
+      132
+    ],
+    "headings": [
+      21,
+      21
+    ],
+    "rows": [
+      105,
+      113
+    ],
+    "math": [
+      0,
+      6
+    ],
+    "tokens": 25788,
+    "tokens_raw": 25788,
+    "seconds": 3.6,
+    "pages": 26
+  },
+  "2312.00752v2/anypdf2md": {
+    "text": [
+      1291,
+      1293
+    ],
+    "order": [
+      253,
+      253
+    ],
+    "headings": [
+      28,
+      28
+    ],
+    "rows": [
+      106,
+      108
+    ],
+    "math": [
+      17,
+      17
+    ],
+    "tokens": 39043,
+    "tokens_raw": 39043,
+    "seconds": 54.9,
+    "pages": 36
+  },
+  "2312.00752v2/docling": {
+    "text": [
+      1292,
+      1293
+    ],
+    "order": [
+      253,
+      253
+    ],
+    "headings": [
+      28,
+      28
+    ],
+    "rows": [
+      99,
+      108
+    ],
+    "math": [
+      0,
+      17
+    ],
+    "tokens": 37659,
+    "tokens_raw": 37659,
+    "seconds": 19.3,
+    "pages": 36
+  },
+  "2312.00752v2/marker": {
+    "text": [
+      1289,
+      1293
+    ],
+    "order": [
+      253,
+      253
+    ],
+    "headings": [
+      28,
+      28
+    ],
+    "rows": [
+      104,
+      108
+    ],
+    "math": [
+      5,
+      17
+    ],
+    "tokens": 40700,
+    "tokens_raw": 40700,
+    "seconds": 22.1,
+    "pages": 36
+  },
+  "2312.00752v2/mineru": {
+    "text": [
+      1291,
+      1293
+    ],
+    "order": [
+      253,
+      253
+    ],
+    "headings": [
+      28,
+      28
+    ],
+    "rows": [
+      106,
+      108
+    ],
+    "math": [
+      17,
+      17
+    ],
+    "tokens": 38157,
+    "tokens_raw": 501406,
+    "seconds": 58.5,
+    "pages": 36
+  },
+  "2312.00752v2/pymupdf4llm": {
+    "text": [
+      1290,
+      1293
+    ],
+    "order": [
+      253,
+      253
+    ],
+    "headings": [
+      28,
+      28
+    ],
+    "rows": [
+      98,
+      108
+    ],
+    "math": [
+      0,
+      17
+    ],
+    "tokens": 40786,
+    "tokens_raw": 40786,
+    "seconds": 4.9,
+    "pages": 36
+  },
+  "2310.06825v1-scan/anypdf2md": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 7721,
+    "tokens_raw": 7721,
+    "seconds": 68.7,
+    "pages": 9
+  },
+  "2310.06825v1-scan/docling": {
+    "text": [
+      184,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 6913,
+    "tokens_raw": 6913,
+    "seconds": 19.6,
+    "pages": 9
+  },
+  "2310.06825v1-scan/marker": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 7925,
+    "tokens_raw": 7925,
+    "seconds": 7.1,
+    "pages": 9
+  },
+  "2310.06825v1-scan/mineru": {
+    "text": [
+      188,
+      188
+    ],
+    "order": [
+      25,
+      25
+    ],
+    "headings": [
+      9,
+      9
+    ],
+    "rows": [
+      16,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 7186,
+    "tokens_raw": 350940,
+    "seconds": 76.9,
+    "pages": 9
+  },
+  "2310.06825v1-scan/pymupdf4llm": {
+    "text": [
+      0,
+      188
+    ],
+    "order": [
+      0,
+      0
+    ],
+    "headings": [
+      0,
+      9
+    ],
+    "rows": [
+      0,
+      16
+    ],
+    "math": [
+      0,
+      0
+    ],
+    "tokens": 0,
+    "tokens_raw": 0,
+    "seconds": 1.6,
+    "pages": 9
+  }
+}

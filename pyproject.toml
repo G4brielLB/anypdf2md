@@ -4,11 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anypdf2md"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Local-first PDF to Markdown and HTML converter for LLMs, AI agents, RAG, and Obsidian. Built and tested mainly for scientific papers."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-license = { text = "AGPL-3.0-or-later" }
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Gabriel Lopes Bastos" }]
 keywords = [
     "pdf",
     "pdf-to-markdown",
@@ -29,19 +31,15 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering",
     "Topic :: Text Processing :: Markup :: HTML",
     "Topic :: Text Processing :: Markup :: Markdown",
 ]
 dependencies = [
-    "docling>=2.20.0",
     "jinja2>=3.1.4",
     "markdown-it-py>=3.0.0",
     "nh3>=0.2.18",
-    "ocrmac>=1.0.0; sys_platform == 'darwin'",
-    "onnxruntime>=1.20.0; sys_platform != 'darwin'",
     "pillow>=10.0.0",
     "pydantic>=2.9.0",
     "pypdf>=5.0.0",
@@ -52,6 +50,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+docling = [
+    "docling>=2.20.0",
+    "ocrmac>=1.0.0; sys_platform == 'darwin'",
+    "onnxruntime>=1.20.0; sys_platform != 'darwin'",
+]
 dev = [
     "mypy>=1.13.0",
     "pytest>=8.3.0",
@@ -62,6 +65,14 @@ dev = [
 
 [project.scripts]
 anypdf2md = "anypdf2md.cli.app:app"
+
+[project.urls]
+Homepage = "https://github.com/G4brielLB/anypdf2md"
+Issues = "https://github.com/G4brielLB/anypdf2md/issues"
+Changelog = "https://github.com/G4brielLB/anypdf2md/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/anypdf2md/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/anypdf2md"]

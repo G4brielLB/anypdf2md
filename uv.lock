@@ -58,15 +58,11 @@ wheels = [
 
 [[package]]
 name = "anypdf2md"
-version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "docling" },
     { name = "jinja2" },
     { name = "markdown-it-py" },
     { name = "nh3" },
-    { name = "ocrmac", marker = "sys_platform == 'darwin'" },
-    { name = "onnxruntime", marker = "sys_platform != 'darwin'" },
     { name = "pillow" },
     { name = "pydantic" },
     { name = "pypdf" },
@@ -84,16 +80,21 @@ dev = [
     { name = "ruff" },
     { name = "types-pyyaml" },
 ]
+docling = [
+    { name = "docling" },
+    { name = "ocrmac", marker = "sys_platform == 'darwin'" },
+    { name = "onnxruntime", marker = "sys_platform != 'darwin'" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "docling", specifier = ">=2.20.0" },
+    { name = "docling", marker = "extra == 'docling'", specifier = ">=2.20.0" },
     { name = "jinja2", specifier = ">=3.1.4" },
     { name = "markdown-it-py", specifier = ">=3.0.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13.0" },
     { name = "nh3", specifier = ">=0.2.18" },
-    { name = "ocrmac", marker = "sys_platform == 'darwin'", specifier = ">=1.0.0" },
-    { name = "onnxruntime", marker = "sys_platform != 'darwin'", specifier = ">=1.20.0" },
+    { name = "ocrmac", marker = "sys_platform == 'darwin' and extra == 'docling'", specifier = ">=1.0.0" },
+    { name = "onnxruntime", marker = "sys_platform != 'darwin' and extra == 'docling'", specifier = ">=1.20.0" },
     { name = "pillow", specifier = ">=10.0.0" },
     { name = "pydantic", specifier = ">=2.9.0" },
     { name = "pypdf", specifier = ">=5.0.0" },
@@ -106,7 +107,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.15.0" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.12" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["dev", "docling"]
 
 [[package]]
 name = "ast-serialize"

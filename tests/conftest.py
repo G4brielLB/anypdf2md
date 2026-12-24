@@ -25,3 +25,11 @@ def sample_minimal_pdf(tmp_path: Path) -> Path:
     with pdf_path.open("wb") as fh:
         writer.write(fh)
     return pdf_path
+
+
+@pytest.fixture(autouse=True)
+def _docling_reported_as_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Docling is an optional extra; tests stub its conversion and must run without it."""
+    monkeypatch.setattr(
+        "anypdf2md.backends.docling.DoclingBackend.is_available", lambda _self: True
+    )

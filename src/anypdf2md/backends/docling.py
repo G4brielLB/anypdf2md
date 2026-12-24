@@ -37,7 +37,9 @@ class DoclingBackend:
 
     def convert(self, pdf_path: Path) -> Document:
         if not self.is_available():
-            raise RuntimeError("Docling is not installed. Run: uv sync")
+            raise RuntimeError(
+                "Docling is not installed. Install the 'docling' extra: anypdf2md[docling]"
+            )
 
         start = time.perf_counter()
         converter = self._get_converter()

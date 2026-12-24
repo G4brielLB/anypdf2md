@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: If you use this software in your research, please cite it as below.
+type: software
+title: "anypdf2md: local-first PDF to Markdown and HTML converter"
+authors:
+  - given-names: Gabriel
+    family-names: Lopes Bastos
+version: 0.1.0
+license: AGPL-3.0-or-later
+repository-code: https://github.com/G4brielLB/anypdf2md
+keywords:
+  - pdf-to-markdown
+  - scientific-papers
+  - large-language-models

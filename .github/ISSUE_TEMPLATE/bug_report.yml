@@ -1,0 +1,31 @@
+name: Bug report
+description: Something failed or the converted output is wrong
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Please do not attach confidential or copyrighted PDFs. For security problems, follow SECURITY.md instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: document
+    attributes:
+      label: Type of PDF
+      placeholder: Two-column paper, scanned book, technical report...
+  - type: input
+    id: environment
+    attributes:
+      label: Version, backend, and operating system
+      placeholder: anypdf2md 0.1.0, mineru, macOS
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Command and error output
+      description: Remove personal paths and document content.
+      render: shell

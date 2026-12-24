@@ -58,8 +58,8 @@ O PDF é conteúdo não confiável: ele pode conter instruções escondidas para
 Requer **Python 3.12** e [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-# 1. Instalar o anypdf2md (core + Docling fallback + ferramentas de dev)
-uv sync --extra dev
+# 1. Instalar o anypdf2md com o backend Docling
+uv sync --extra docling
 
 # 2. Recomendado: instalar o backend padrão MinerU em ambiente isolado (evita conflitos de dependências)
 uv tool install --python 3.12 mineru
@@ -250,7 +250,7 @@ A chave só é enviada por HTTPS (ou para `localhost`), redirecionamentos são r
 | Backend | Velocidade típica (10–13p) | Pontos fortes | Quando usar |
 |---|---|---|---|
 | **`mineru`** *(padrão)* | ~15–22s (digital) | Melhor equilíbrio geral: 2 colunas limpas, tabelas complexas em HTML (`rowspan`/`colspan`) corretas, LaTeX (`$$`/`$`) fiel, figuras compostas e OCR excelente em escaneados. | Uso diário em artigos acadêmicos (padrão recomendado). |
-| **`docling`** *(fallback)* | ~3–6s (digital) | Muito rápido, ótima leitura de 2 colunas e seções; nativamente instalado no core. *(Fórmulas LaTeX ficam desativadas por padrão por lentidão do `CodeFormula` no `transformers 5.x`.)* | PDFs rápidos sem equações pesadas ou quando o `mineru-kit` não estiver instalado. |
+| **`docling`** *(fallback)* | ~3–6s (digital) | Muito rápido, ótima leitura de 2 colunas e seções; instalado pelo extra `docling`. *(Fórmulas LaTeX ficam desativadas por padrão por lentidão do `CodeFormula` no `transformers 5.x`.)* | PDFs rápidos sem equações pesadas ou quando o `mineru-kit` não estiver instalado. |
 | **`marker`** *(opcional)* | ~8–10s | Rápido em modo Indra ONNX; oferece modo VLM completo se `llama-server` (`brew install llama.cpp`) estiver instalado. | Alternativa plugável para comparação ou fluxos específicos. |
 
 ---
@@ -296,6 +296,7 @@ src/anypdf2md/
 ### Verificações e build
 
 ```bash
+uv sync --extra dev --extra docling
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src tests
@@ -310,4 +311,4 @@ uv build
 - **Automação**: pasta monitorada (`anypdf2md watch`) e conversão em lote por diretório (`anypdf2md batch`).
 - **Ecossistema**: servidor MCP e plugin dedicado para Obsidian.
 
-Consulte [AGENTS.md](AGENTS.md) e [CLAUDE.md](CLAUDE.md) para diretrizes de contribuição. Licenciado sob [GNU AGPL-3.0](LICENSE).
+Para contribuir, veja [CONTRIBUTING.md](CONTRIBUTING.md); para relatar vulnerabilidades, [SECURITY.md](SECURITY.md). Agentes de IA seguem o [AGENTS.md](AGENTS.md). Licenciado sob [GNU AGPL-3.0](LICENSE).

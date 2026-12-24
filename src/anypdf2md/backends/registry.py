@@ -57,7 +57,8 @@ class BackendRegistry:
             errors.append(f"{name}: dependency not installed")
 
         raise BackendNotAvailableError(
-            "No available PDF backend found (" + "; ".join(errors) + ")."
+            "No available PDF backend found (" + "; ".join(errors) + "). "
+            "Install MinerU (uv tool install --python 3.12 mineru) or the 'docling' extra."
         )
 
 

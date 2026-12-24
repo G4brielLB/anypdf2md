@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from anypdf2md import __version__
 from anypdf2md.config.settings import MetadataConfig
 from anypdf2md.domain.models import Document, Metadata
 
@@ -51,7 +52,7 @@ class CrossRefDoiMetadataExtractor:
             url,
             headers={
                 "Accept": "application/json",
-                "User-Agent": "anypdf2md/0.1.0 (local academic converter)",
+                "User-Agent": f"anypdf2md/{__version__}",
             },
         )
         try:

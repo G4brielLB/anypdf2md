@@ -14,6 +14,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from anypdf2md import __version__
+
 
 def _build_icns(dest_icns: Path) -> bool:
     """Generate a clean vector-style macOS .icns icon natively via Pillow."""
@@ -115,7 +117,7 @@ cd "$PROJECT_DIR" || {{
 
 PYTHON_BIN="$PROJECT_DIR/.venv/bin/python"
 if [ ! -x "$PYTHON_BIN" ]; then
-  echo "Ambiente virtual não encontrado em $PYTHON_BIN. Rode 'uv sync'." >&2
+  echo "Ambiente virtual não encontrado em $PYTHON_BIN. Rode 'uv sync --extra docling'." >&2
   exit 1
 fi
 
@@ -198,8 +200,8 @@ def create_macos_app(project_dir: Path, destination: Path, port: int = 8765) -> 
     plist_data["CFBundleName"] = "AnyPDF2MD"
     plist_data["CFBundleDisplayName"] = "AnyPDF2MD"
     plist_data["CFBundleIdentifier"] = "local.anypdf2md.app"
-    plist_data["CFBundleShortVersionString"] = "0.1.0"
-    plist_data["CFBundleVersion"] = "0.1.0"
+    plist_data["CFBundleShortVersionString"] = __version__
+    plist_data["CFBundleVersion"] = __version__
     if has_icon:
         plist_data["CFBundleIconFile"] = "AppIcon"
         plist_data.pop("CFBundleIconName", None)

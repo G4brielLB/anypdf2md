@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
-
 from anypdf2md.domain.models import ConversionResult, IssueSeverity, QualityIssue, ReviewEdit
 from anypdf2md.quality.review_policy import PageReviewPolicy
 
@@ -39,7 +37,7 @@ class MarkdownReportRenderer:
     @staticmethod
     def _summary(result: ConversionResult) -> list[str]:
         document = result.document
-        counts = Counter(issue.severity for issue in result.issues)
+        counts = result.severity_counts()
         lines = [
             f"- **Source PDF**: `{document.source_pdf.name}`",
             f"- **Backend**: `{document.backend_name}`",

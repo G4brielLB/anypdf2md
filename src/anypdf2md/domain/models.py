@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -162,3 +163,9 @@ class ConversionResult:
     pdf_original_bytes: int = 0
     pdf_final_bytes: int = 0
     notices: list[str] = field(default_factory=list)
+
+    def severity_counts(self) -> Counter[IssueSeverity]:
+        """Count quality issues, plus the warnings raised during the conversion itself."""
+        counts = Counter(issue.severity for issue in self.issues)
+        counts[IssueSeverity.WARNING] += len(self.document.warnings)
+        return counts

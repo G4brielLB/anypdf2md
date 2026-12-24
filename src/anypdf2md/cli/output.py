@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from collections import Counter
 
 from rich.console import Console
 from rich.markup import escape
@@ -48,7 +47,7 @@ def print_outcome(
             f"  pdf={original / 1024:.1f} KB -> {final / 1024:.1f} KB "
             f"({(original - final) / original * 100.0:.1f}% saved)"
         )
-    counts = Counter(issue.severity for issue in result.issues)
+    counts = result.severity_counts()
     console.print(
         f"  issues: {counts[IssueSeverity.ERROR]} error(s), "
         f"{counts[IssueSeverity.WARNING]} warning(s), {counts[IssueSeverity.INFO]} info"

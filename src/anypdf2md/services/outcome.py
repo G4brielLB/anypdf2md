@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -65,7 +64,7 @@ class ConversionOutcome:
         def _text(path: Path | None) -> str:
             return str(path) if path is not None else ""
 
-        severities = Counter(issue.severity for issue in result.issues)
+        severities = result.severity_counts()
         document = result.document
         self.citekey = result.citekey
         self.title = document.metadata.title

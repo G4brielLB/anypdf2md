@@ -165,3 +165,32 @@ def test_repeated_title_is_found_on_its_own_page() -> None:
     locate_blocks(markdown, blocks)
     assert blocks[1].start == markdown.index("Safety")
     assert blocks[3].start == markdown.index("## Safety")
+
+
+def test_overlapping_copies_of_the_text_return_once(tmp_path: Path) -> None:
+    lost = "This paragraph was printed twice in the same place."
+    page: list[Text] = [(50, 300, _QUESTION), (50, 400, lost), (50.3, 400, lost)]
+
+    result, _ = _run(tmp_path, _QUESTION, [_block(1, "text", 285, 305, _QUESTION)], [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", _QUESTION, lost]
+
+
+def test_first_line_returns_even_when_the_next_page_has_a_similar_one(tmp_path: Path) -> None:
+    similar = "1. The appealed ruling examined and decided the whole matter."
+    blocks = [_block(1, "text", 85, 105, _QUESTION), _block(2, "text", 85, 105, similar)]
+    pages: list[list[Text]] = [
+        [
+            (50, 100, _QUESTION),
+            (50, 300, "1. The appealed ruling examined, with reasons,"),
+            (50, 316, "every constitutional question raised by the parties."),
+        ],
+        [(50, 100, similar)],
+    ]
+
+    result, _ = _run(tmp_path, f"{_QUESTION}\n\n{similar}", blocks, pages)
+
+    assert (
+        "1. The appealed ruling examined, with reasons, every constitutional question raised "
+        "by the parties." in result
+    )

@@ -69,6 +69,20 @@ class FrontmatterQualityChecker:
                 )
             )
 
+        if self._require_bibliography and meta.year is not None and meta.year_is_guess:
+            issues.append(
+                QualityIssue(
+                    code="YEAR_FROM_FILE_DATE",
+                    message=(
+                        f"Year {meta.year} is only the creation date of the PDF file; "
+                        "check the publication year."
+                    ),
+                    severity=IssueSeverity.WARNING,
+                    page_number=1,
+                    checker=self.name,
+                )
+            )
+
         if meta.doi.strip() and not _DOI_STRICT_RE.match(meta.doi.strip()):
             issues.append(
                 QualityIssue(

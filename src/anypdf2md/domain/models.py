@@ -24,6 +24,7 @@ class Metadata:
     title: str = ""
     authors: list[str] = field(default_factory=list)
     year: int | None = None
+    year_is_guess: bool = False  # Only the creation date of the PDF file
     journal: str = ""
     doi: str = ""
     url: str = ""
@@ -39,6 +40,7 @@ class Metadata:
             "title": self.title,
             "authors": list(self.authors),
             "year": self.year,
+            "year_is_guess": self.year_is_guess,
             "journal": self.journal,
             "doi": self.doi,
             "url": self.url,

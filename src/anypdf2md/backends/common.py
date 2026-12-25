@@ -14,6 +14,7 @@ from anypdf2md.text_patterns import DOI_RE, HEADING_RE, MATH_RE
 
 # No word boundaries: dates come as "D:20240501..." and file names as "paper2024v2"
 _EMBEDDED_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
+_MARKUP_RE = re.compile(r"</\w+>")
 _MD_TABLE_RE = re.compile(
     r"(?:^\|.+\|\s*\n^\|[\s:|-]+\|\s*\n(?:^\|.+\|\s*(?:\n|$))*)",
     re.MULTILINE,
@@ -174,6 +175,7 @@ def extract_basic_metadata(
     authors: list[str] = []
     keywords: list[str] = []
     year: int | None = None
+    year_is_guess = False
     page_count = 1
 
     try:
@@ -188,11 +190,14 @@ def extract_basic_metadata(
             if a.strip()
         ]
         raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
+        if _MARKUP_RE.search(raw_keywords):
+            raw_keywords = ""  # Some archives store a whole XML record here
         keywords = [k.strip() for k in re.split(r"[;,]", raw_keywords) if k.strip()]
         creation = str(raw_meta.get("/CreationDate") or "")
         year_match = _EMBEDDED_YEAR_RE.search(creation)
         if year_match:
             year = int(year_match.group(1))
+            year_is_guess = True
     except Exception:
         pass
 
@@ -204,7 +209,15 @@ def extract_basic_metadata(
     title = pdf_title or (sections[0].title if sections else pdf_path.stem)
     doi_match = DOI_RE.search(markdown[:5000])
     doi = doi_match.group(1).rstrip(".,;)") if doi_match else ""
-    return Metadata(title=title, authors=authors, year=year, doi=doi, keywords=keywords), page_count
+    metadata = Metadata(
+        title=title,
+        authors=authors,
+        year=year,
+        year_is_guess=year_is_guess,
+        doi=doi,
+        keywords=keywords,
+    )
+    return metadata, page_count
 
 
 def count_pages(pdf_path: Path) -> int:

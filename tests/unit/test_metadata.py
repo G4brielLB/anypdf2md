@@ -13,6 +13,9 @@ import pytest
 from anypdf2md.config.settings import MetadataConfig
 from anypdf2md.domain.models import Document, Metadata, Section
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
+from anypdf2md.metadata.general import GeneralMetadataExtractor
+from anypdf2md.metadata.published_year import find_published_year
+from anypdf2md.quality import FrontmatterQualityChecker
 
 
 def test_local_extractor_extracts_title_authors_abstract_keywords_and_doi() -> None:
@@ -168,6 +171,11 @@ def test_crossref_extractor_skips_when_disabled() -> None:
             "and Eva Reis, Life Fellow, IEEE",
             ["Ana Lima", "Rui Costa", "Eva Reis"],
         ),
+        (
+            "**Ana Lima**\u2217 Some Lab ana@lab.org\n\n**Łukasz Kaiser**<sup>\u2217</sup> "
+            "Some Lab lukasz@lab.org\n\n**Rui Costa**\u2217 \u2021 rui@mail.org",
+            ["Ana Lima", "Łukasz Kaiser", "Rui Costa"],
+        ),
         ("We present a new method, which is fast, and works well on all tasks.", []),
     ],
 )
@@ -180,3 +188,57 @@ def test_authors_are_extracted_from_common_title_page_layouts(
         markdown=f"# A Sufficiently Long Paper Title\n\n{author_block}\n\n## Abstract\n\nText.",
     )
     assert LocalAcademicMetadataExtractor().extract(doc).authors == expected
+
+
+@pytest.mark.parametrize(
+    ("first_page", "expected"),
+    [
+        (
+            "Body\r\n31st Conference on Neural Systems (NIPS 2017), Long Beach.\r\n"
+            "arXiv:1706.03762v7 [cs.CL] 2 Aug 2023",
+            2017,
+        ),
+        ("arXiv:1501.00102v2 [cs.CV] 6 Jun 2016", 2015),
+        ("Copyright 2019 The Authors", 2019),
+        ("\u00a9 2021 Elsevier", 2021),
+        ("We use the data of the 2014 Conference on Vision.", None),
+    ],
+)
+def test_published_year_comes_from_the_venue_and_not_from_a_citation(
+    first_page: str, expected: int | None
+) -> None:
+    assert find_published_year(first_page) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "printed", "year", "is_guess"),
+    [
+        ("paper.pdf", "Copyright 2017 The Authors", 2017, False),
+        ("Lima - 2016 - Title.pdf", "Copyright 2017 The Authors", 2016, False),
+        ("paper.pdf", "", 2024, True),
+    ],
+)
+def test_file_date_is_only_the_last_choice_for_the_year(
+    name: str, printed: str, year: int, is_guess: bool
+) -> None:
+    doc = Document(Path(name), "mineru", "Body", metadata=Metadata(year=2024, year_is_guess=True))
+    with patch("anypdf2md.metadata.local.read_first_page", return_value=printed):
+        meta = LocalAcademicMetadataExtractor().extract(doc)
+    assert (meta.year, meta.year_is_guess) == (year, is_guess)
+    codes = {issue.code for issue in FrontmatterQualityChecker().check(doc)}
+    assert ("YEAR_FROM_FILE_DATE" in codes) is is_guess
+
+
+def test_general_documents_do_not_use_the_file_date_as_year() -> None:
+    doc = Document(Path("scan.pdf"), "mineru", "Body", metadata=Metadata(year=2010))
+    doc.metadata.year_is_guess = True
+    assert GeneralMetadataExtractor().extract(doc).year is None
+
+
+def test_abstract_has_no_footnotes_or_tags() -> None:
+    markdown = (
+        "# Title\n\n## Abstract\n\nWe use H<sub>2</sub>O when a < b.\n\n"
+        "<small><sup>*</sup>Equal contribution.</small>\n\n<!-- page: 2 -->\n\n## 1 Intro\n"
+    )
+    doc = Document(Path("paper.pdf"), "mineru", markdown)
+    assert LocalAcademicMetadataExtractor().extract(doc).abstract == "We use H2O when a < b."

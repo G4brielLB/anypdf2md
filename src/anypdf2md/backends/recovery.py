@@ -31,7 +31,9 @@ _MIN_CUT_TEXT = 12
 _VISIBILITY_SCALE = 1.5
 _MIN_TEXT_CONTRAST = 24
 _CHUNK = 6
+_SIMILAR_ABSENT = 0.2  # Share of a line that must be absent when the line next to it is new
 _WORD_GAP = 0.012  # Share of the page width
+_COPY_TOLERANCE = 0.15  # Share of the text height
 _EDGE = 0.12  # Share of the page height where headers and footers are
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -126,7 +128,7 @@ class MissingContentRecovery:
         # A paragraph that crosses pages belongs to the block of the previous page
         nearby = self._markdown[self._page_start(number - 1) : self._page_start(number + 1)]
         written = _plain(_LINK_RE.sub(r"\1", nearby))
-        new = [line for line in _segments(missing) if _is_new(line.text, written)]
+        new = _new_lines(_segments(missing), written)
         recovered: list[str] = []
         for cluster in _clusters(new, blocks):
             if sum(len(_plain(line.text)) for line in cluster) < 3:
@@ -245,10 +247,18 @@ def _text_lines(page: pdfium.PdfPage) -> list[_Line]:
     if width <= 0 or height <= 0:
         return []
     text_page = page.get_textpage()
+    rects = [text_page.get_rect(index) for index in range(text_page.count_rects())]
+    unique = _without_overlaps(rects)
+    # Each copy of a repeated text also returns the letters of the other copies
+    letters = _unique_letters(text_page) if len(unique) < len(rects) else None
     lines: list[_Line] = []
-    for index in range(text_page.count_rects()):
-        x0, y0, x1, y1 = text_page.get_rect(index)
-        text = " ".join(text_page.get_text_bounded(x0, y0, x1, y1).split())
+    for x0, y0, x1, y1 in unique:
+        raw = (
+            text_page.get_text_bounded(x0, y0, x1, y1)
+            if letters is None
+            else _text_inside(letters, (x0, y0, x1, y1))
+        )
+        text = " ".join(raw.split())
         box = (
             (x0 - left) / width,
             (top - y1) / height,
@@ -265,6 +275,51 @@ def _text_lines(page: pdfium.PdfPage) -> list[_Line]:
         else:
             lines.append(_Line(text, box))
     return lines
+
+
+def _without_overlaps(rects: list[BBox]) -> list[BBox]:
+    """Drop copies of the same text printed on top of each other, as in some court rulings."""
+    kept: list[BBox] = []
+    buckets: dict[int, list[BBox]] = {}
+    for rect in rects:
+        row = round(rect[1])
+        near = [other for key in (row - 1, row, row + 1) for other in buckets.get(key, [])]
+        if any(_is_same_place(rect, other) for other in near):
+            continue
+        buckets.setdefault(row, []).append(rect)
+        kept.append(rect)
+    return kept
+
+
+def _is_same_place(a: BBox, b: BBox) -> bool:
+    tolerance = min(a[3] - a[1], b[3] - b[1]) * _COPY_TOLERANCE
+    return all(abs(x - y) <= tolerance for x, y in zip(a, b, strict=True))
+
+
+def _unique_letters(text_page: pdfium.PdfTextPage) -> list[tuple[str, BBox]]:
+    """Return the letters in reading order, each one only once per place."""
+    letters: list[tuple[str, BBox]] = []
+    seen: dict[tuple[str, int], list[BBox]] = {}
+    text = [text_page.get_text_range(index, 1) for index in range(text_page.count_chars())]
+    for index, char in enumerate(text):
+        box = text_page.get_charbox(index)
+        if char.strip():
+            row = round(box[1])
+            near = [other for key in (row - 1, row, row + 1) for other in seen.get((char, key), [])]
+            if any(_is_same_place(box, other) for other in near):
+                continue
+            seen.setdefault((char, row), []).append(box)
+        letters.append((char, box))
+    return letters
+
+
+def _text_inside(letters: list[tuple[str, BBox]], rect: BBox) -> str:
+    left, bottom, right, top = rect
+    return "".join(
+        char
+        for char, (x0, y0, x1, y1) in letters
+        if left <= (x0 + x1) / 2 <= right and bottom <= (y0 + y1) / 2 <= top
+    )
 
 
 def _visible(page: pdfium.PdfPage, lines: list[_Line]) -> list[_Line]:
@@ -382,11 +437,41 @@ def _is_new(row: str, written: str) -> bool:
 
     Compared in chunks, because formulas and symbols are written differently in LaTeX.
     """
-    text = _plain(row)
     if _letter_count(row) < 3:
-        return bool(text)
+        return bool(_plain(row))
+    return _absent_share(row, written) > 0.5
+
+
+def _absent_share(row: str, written: str) -> float:
+    text = _plain(row)
     chunks = [text[i : i + _CHUNK] for i in range(max(len(text) - _CHUNK + 1, 1))]
-    return sum(chunk not in written for chunk in chunks) > len(chunks) / 2
+    return sum(chunk not in written for chunk in chunks) / len(chunks)
+
+
+def _new_lines(lines: list[_Line], written: str) -> list[_Line]:
+    """Return the lines that are absent from the Markdown.
+
+    A line that only resembles a sentence of a nearby page is kept when it touches a new line,
+    since both belong to the same lost paragraph.
+    """
+    new = [line for line in lines if _is_new(line.text, written)]
+    similar = [
+        line
+        for line in lines
+        if line not in new
+        and _letter_count(line.text) >= _MIN_CUT_TEXT
+        and _absent_share(line.text, written) > _SIMILAR_ABSENT
+    ]
+    while touching := [x for x in similar if any(_is_next_row(x.box, y.box) for y in new)]:
+        new += touching
+        similar = [line for line in similar if line not in touching]
+    return [line for line in lines if line in new]
+
+
+def _is_next_row(a: BBox, b: BBox) -> bool:
+    gap = max(a[1] - b[3], b[1] - a[3])
+    height = min(a[3] - a[1], b[3] - b[1])
+    return gap < height and min(a[2], b[2]) > max(a[0], b[0])
 
 
 def _has_absent_word(text: str, written: str) -> bool:

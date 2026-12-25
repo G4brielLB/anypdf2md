@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from pypdf import PdfWriter
 from typer.testing import CliRunner
 
 from anypdf2md.backends.common import collect_and_rewrite_figures, extract_basic_metadata
@@ -68,7 +69,7 @@ def test_basic_metadata_reads_pypdf_fields(sample_minimal_pdf: Path) -> None:
     )
     assert page_count == 1
     assert meta.title == "Edge Vision for Precision Livestock"
-    assert meta.year == 2024
+    assert (meta.year, meta.year_is_guess) == (2024, True)
     assert meta.doi == "10.1234/edge.2024.001"
     assert "Alice Smith" in meta.authors
 
@@ -212,3 +213,12 @@ def test_missing_config_is_a_short_error() -> None:
     result = CliRunner().invoke(app, ["backends", "--config", "missing.toml"])
     assert result.exit_code == 1
     assert "Config file not found" in result.output
+
+
+def test_xml_record_in_the_pdf_keywords_is_ignored(tmp_path: Path) -> None:
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    writer.add_metadata({"/Keywords": "<Bill><Kind>PL, Law</Kind></Bill>"})
+    path = tmp_path / "bill.pdf"
+    writer.write(path)
+    assert extract_basic_metadata(path, "Body", [])[0].keywords == []

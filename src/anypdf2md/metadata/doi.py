@@ -98,6 +98,7 @@ class CrossRefDoiMetadataExtractor:
         year = CrossRefDoiMetadataExtractor._extract_crossref_year(message)
         if year is not None:
             meta.year = year
+            meta.year_is_guess = False
 
         url = message.get("URL")
         if isinstance(url, str) and url.strip():

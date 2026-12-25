@@ -28,6 +28,10 @@ class LlmConnectionError(RuntimeError):
     """Raised when the LLM server is misconfigured, unreachable, or returns an error."""
 
 
+class LlmUnreachableError(LlmConnectionError):
+    """Raised when nothing listens at the address, so other paths are not worth trying."""
+
+
 class LlmHttpError(LlmConnectionError):
     """Raised when the LLM server answers with an HTTP error status."""
 
@@ -153,6 +157,8 @@ class OpenAICompatibleClient:
         url = f"{parsed.scheme}://{parsed.netloc}{path}"
         try:
             return self._request_json(url, method="POST" if payload else "GET", payload=payload)
+        except LlmUnreachableError:
+            raise
         except LlmConnectionError:
             return {}
 
@@ -328,6 +334,8 @@ class OpenAICompatibleClient:
         except ValueError as exc:
             raise LlmConnectionError(f"LLM server returned invalid JSON at {url}: {exc}") from exc
         except (URLError, TimeoutError, OSError) as exc:
-            raise LlmConnectionError(
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            is_refused = isinstance(reason, ConnectionRefusedError)
+            raise (LlmUnreachableError if is_refused else LlmConnectionError)(
                 f"Could not connect to the LLM server at '{self._config.base_url}': {exc}"
             ) from exc

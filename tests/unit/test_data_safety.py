@@ -115,6 +115,7 @@ def test_reconverting_the_stored_pdf_never_destroys_it(tmp_path: Path, action: P
     assert first.pdf_path.read_bytes() == original
 
 
+@pytest.mark.usefixtures("needs_symlinks")
 def test_copy_replaces_symlink_without_touching_its_target(tmp_path: Path) -> None:
     source = _pdf(tmp_path, "a")
     content = source.read_bytes()

@@ -41,3 +41,14 @@ def _supported_mineru_version(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "anypdf2md.backends.mineru.installed_version", lambda _executable: (4, 5, 2)
     )
+
+
+@pytest.fixture
+def needs_symlinks(tmp_path: Path) -> None:
+    """Windows only creates links with administrator rights or in developer mode."""
+    probe = tmp_path / "symlink-probe"
+    try:
+        probe.symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("this account cannot create symbolic links")
+    probe.unlink()

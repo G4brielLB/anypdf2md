@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
+from urllib.error import URLError
 
 import pytest
 
@@ -22,7 +23,7 @@ from anypdf2md.llm import (
     SelectiveVisionLlmReviewer,
 )
 from anypdf2md.services.factory import build_pipeline
-from anypdf2md.ui.status import collect_status
+from anypdf2md.ui.status import collect_llm_status
 
 Responder = Callable[[str, dict[str, Any]], tuple[int, dict[str, Any]]]
 CHAT_OK = {"choices": [{"message": {"content": "ok"}}]}
@@ -189,7 +190,19 @@ def test_ui_status_never_contacts_external_api(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     with patch.object(OpenAICompatibleClient, "_open") as opened:
-        status = collect_status(load_config(config))["llm"]
+        status = collect_llm_status(load_config(config))
     opened.assert_not_called()
     assert (status["is_remote"], status["host"]) == (True, "api.example.com")
     assert status["selected_model"] == "m"
+
+
+def test_server_that_is_off_is_contacted_only_once(tmp_path: Path) -> None:
+    """Each refused connection can take seconds on Windows."""
+    config = tmp_path / "c.toml"
+    config.write_text("", encoding="utf-8")
+    refused = URLError(ConnectionRefusedError(61, "refused"))
+    with patch.object(OpenAICompatibleClient, "_open", side_effect=refused) as opened:
+        status = collect_llm_status(load_config(config))
+    assert opened.call_count == 1
+    assert status["reachable"] is False
+    assert "Could not connect" in status["error"]

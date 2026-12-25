@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import importlib.util
+import json
 import shlex
 import sys
 import threading
@@ -134,6 +135,7 @@ def test_sanitizer_keeps_local_and_embedded_raster_images() -> None:
     assert embedded in sanitize_article_html(f'<img src="{embedded}">')
 
 
+@pytest.mark.usefixtures("needs_symlinks")
 def test_figures_are_only_collected_from_backend_output(tmp_path: Path) -> None:
     root = tmp_path / "out"
     (root / "images").mkdir(parents=True)
@@ -220,11 +222,19 @@ def test_ui_preview_serves_html_and_figures_without_traversal(ui: _Ui, tmp_path:
     figures = tmp_path / "k" / "figures"
     figures.mkdir(parents=True)
     (figures / "fig_001.png").write_bytes(b"png")
+    (figures / "fig_002.webp").write_bytes(b"webp")
+    (figures / "notes.txt").write_bytes(b"text")
     (tmp_path / "k" / "secret.png").write_bytes(b"secret")
     html = tmp_path / "k" / "k.html"
     html.write_text("<p>hi</p>", encoding="utf-8")
     item = ConversionOutcome(filename="x.pdf", html_path=str(html))
     ui.state._jobs["j"] = jobs.ConversionJob(job_id="j", items=[item])
+
+    # Some Windows computers do not know .webp, the format that MinerU writes
+    with patch("mimetypes.guess_type", return_value=(None, None)):
+        status, headers, body = ui.request("GET", "/preview/j/0/figures/fig_002.webp")
+    assert (status, headers["Content-Type"], body) == (200, "image/webp", b"webp")
+    assert ui.request("GET", "/preview/j/0/figures/notes.txt")[0] == 404
 
     status, headers, body = ui.request("GET", "/preview/j/0/")
     assert (status, body) == (200, b"<p>hi</p>")
@@ -265,6 +275,22 @@ def test_ui_keeps_same_named_uploads_apart_and_never_symlinks_them(tmp_path: Pat
     assert seen == [b"A", b"B", b"C"]
     assert len({item.filename.casefold() for item in job.items}) == 3
     assert configs[0].conversion.pdf_action == "copy"
+
+
+def test_ui_says_when_the_file_manager_cannot_open(ui: _Ui, tmp_path: Path) -> None:
+    note = tmp_path / "note.md"
+    note.write_text("x", encoding="utf-8")
+    ui.state._jobs["j"] = jobs.ConversionJob(
+        job_id="j", items=[ConversionOutcome(filename="x.pdf", note_path=str(note))]
+    )
+    body = json.dumps({"path": str(note), "reveal": True}).encode()
+    with (
+        patch.object(ui.state, "is_allowed_path", return_value=True),
+        patch("anypdf2md.ui.desktop.subprocess.Popen", side_effect=FileNotFoundError),
+    ):
+        status, _, reply = ui.request("POST", "/api/open", body)
+    assert status == 500
+    assert "note.md" in json.loads(reply)["error"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the macOS picker needs a macOS folder name")

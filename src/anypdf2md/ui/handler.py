@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import mimetypes
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,9 +12,20 @@ from urllib.parse import parse_qs, unquote, urlparse
 from anypdf2md.ui import desktop
 from anypdf2md.ui.jobs import JobManager, JobRequest
 from anypdf2md.ui.multipart import parse_multipart
-from anypdf2md.ui.status import collect_status
+from anypdf2md.ui.status import collect_llm_status, collect_status
 
 _LOCAL_HOSTNAMES = ("127.0.0.1", "localhost", "[::1]")
+# Not from the system: Windows may not know .webp, and its registry can change the others
+_IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
+}
 _BASE_CSP = (
     "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -111,6 +121,10 @@ class UiRequestHandler(BaseHTTPRequestHandler):
             self._send_json(collect_status(self.server.jobs.load_config()))
             return
 
+        if parsed.path == "/api/llm":
+            self._send_json(collect_llm_status(self.server.jobs.load_config()))
+            return
+
         if parsed.path.startswith("/api/jobs/"):
             job_id = parsed.path.removeprefix("/api/jobs/").strip("/")
             job = self.server.jobs.get_job(job_id)
@@ -183,7 +197,12 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         if not target or not self.server.jobs.is_allowed_path(target):
             self._send_json({"error": "Path not allowed"}, status=HTTPStatus.FORBIDDEN)
             return
-        desktop.open_path(target, reveal=bool(request.get("reveal", False)))
+        if not desktop.open_path(target, reveal=bool(request.get("reveal", False))):
+            self._send_json(
+                {"error": f"Não foi possível abrir. O arquivo está em: {target}"},
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
         self._send_json({"ok": True})
 
     def _handle_html_preview(self, route: str) -> None:
@@ -200,8 +219,8 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         if html_path and asset.startswith("figures/"):
             name = unquote(asset.removeprefix("figures/"))
             figures_dir = Path(html_path).parent / "figures"
-            content_type = mimetypes.guess_type(name)[0] or ""
-            if content_type.startswith("image/") and figures_dir.is_dir():
+            content_type = _IMAGE_TYPES.get(Path(name).suffix.lower())
+            if content_type and figures_dir.is_dir():
                 # Matching against the listing rules out any path traversal
                 for figure in figures_dir.iterdir():
                     if figure.name == name and figure.is_file():

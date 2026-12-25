@@ -12,7 +12,7 @@ import pytest
 
 from anypdf2md.backends.marker import MarkerBackend
 from anypdf2md.cli.output import use_utf8_output
-from anypdf2md.ui.desktop import add_local_tools_to_path
+from anypdf2md.ui.desktop import add_local_tools_to_path, open_path
 
 
 def test_legacy_code_page_does_not_break_the_output(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -36,3 +36,22 @@ def test_local_tools_use_the_path_separator_of_the_system(monkeypatch: pytest.Mo
     folders = os.environ["PATH"].split(";")
     assert folders[0] == str(Path.home() / ".local" / "bin")
     assert folders[-2:] == [r"C:\Windows", r"C:\Python"]
+
+
+@pytest.mark.parametrize(
+    ("system", "command"),
+    [
+        ("Darwin", ["open", "-R", "folder/a b.md"]),
+        ("Windows", f'explorer /select,"{Path("folder/a b.md")}"'),
+        ("Linux", ["xdg-open", "folder"]),
+    ],
+)
+def test_result_is_shown_in_the_file_manager_of_each_system(
+    system: str, command: str | list[str]
+) -> None:
+    with (
+        patch("anypdf2md.ui.desktop.platform.system", return_value=system),
+        patch("anypdf2md.ui.desktop.subprocess.Popen") as popen,
+    ):
+        assert open_path("folder/a b.md", reveal=True)
+    popen.assert_called_once_with(command)

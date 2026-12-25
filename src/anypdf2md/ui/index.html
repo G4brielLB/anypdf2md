@@ -228,7 +228,7 @@
     <div class="card">
       <div id="dropzone" class="dropzone">
         <strong>Arraste um ou mais PDFs aqui</strong>
-        <span>ou clique para selecionar do Finder</span>
+        <span>ou clique para selecionar</span>
         <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple class="hidden" />
       </div>
       <ul id="fileList" class="file-list"></ul>
@@ -249,7 +249,7 @@
         <label for="outputDir">Pasta de saída</label>
         <div class="path-row">
           <input id="outputDir" type="text" placeholder="Ex.: ~/Documentos/Pesquisa/Referencias" />
-          <button id="pickFolderBtn" type="button" class="btn">Escolher pasta…</button>
+          <button id="pickFolderBtn" type="button" class="btn hidden">Escolher pasta…</button>
         </div>
       </div>
 
@@ -306,6 +306,7 @@
       defaultOutputDir: "",
       readingOutputDir: "",
       llm: null,
+      llmReady: null,
       activeJobId: null,
       pollTimer: null,
     };
@@ -339,9 +340,13 @@
       $("compressPdf").checked = Boolean(data.defaults.compress_pdf);
       syncModeOutput();
 
-      if (!data.is_macos) $("pickFolderBtn").classList.add("hidden");
+      if (data.can_pick_folder) $("pickFolderBtn").classList.remove("hidden");
+      return data.defaults.llm_model;
+    }
 
-      const lm = data.llm;
+    async function loadLlmStatus(configuredModel) {
+      const resp = await fetch("/api/llm");
+      const lm = await resp.json();
       state.llm = lm;
       const modelSelect = $("llmModel");
       modelSelect.innerHTML = "";
@@ -359,7 +364,7 @@
         if (m.loaded) badges.push("carregado");
         if (m.type === "vlm") badges.push("visão");
         opt.textContent = badges.length ? `${m.id} (${badges.join(", ")})` : m.id;
-        if (data.defaults.llm_model && m.id === data.defaults.llm_model) opt.selected = true;
+        if (configuredModel && m.id === configuredModel) opt.selected = true;
         modelSelect.appendChild(opt);
       }
 
@@ -450,11 +455,12 @@
     });
 
     async function openLocal(path, reveal) {
-      await fetch("/api/open", {
+      const resp = await fetch("/api/open", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path, reveal }),
       });
+      if (!resp.ok) alert((await resp.json()).error);
     }
 
     function renderJob(job) {
@@ -487,11 +493,11 @@
           const actions = document.createElement("div");
           actions.className = "actions";
 
-          const btnFinder = document.createElement("button");
-          btnFinder.className = "btn sm";
-          btnFinder.textContent = "Abrir no Finder";
-          btnFinder.onclick = () => openLocal(item.note_path, true);
-          actions.appendChild(btnFinder);
+          const btnFolder = document.createElement("button");
+          btnFolder.className = "btn sm";
+          btnFolder.textContent = "Abrir pasta";
+          btnFolder.onclick = () => openLocal(item.note_path, true);
+          actions.appendChild(btnFolder);
 
           if (item.html_path) {
             const btnHtml = document.createElement("button");
@@ -530,6 +536,8 @@
 
     $("convertBtn").addEventListener("click", async () => {
       if (!state.files.length) return;
+      // The confirmation below depends on where the LLM is
+      if ($("enableReview").checked && !state.llm) await state.llmReady;
       if ($("enableReview").checked && state.llm && state.llm.is_remote &&
           !confirm(`A revisão enviará imagem e texto das páginas sinalizadas para ${state.llm.host}, fora desta máquina. Continuar?`)) return;
       if (state.pollTimer) clearTimeout(state.pollTimer);
@@ -566,7 +574,7 @@
       pollJob(data.job_id);
     });
 
-    loadStatus();
+    state.llmReady = loadStatus().then(loadLlmStatus);
   </script>
 </body>
 </html>

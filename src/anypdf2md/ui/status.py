@@ -1,4 +1,4 @@
-"""Collects what the Web UI shows on load: defaults, backends, and LLM server state."""
+"""Collects what the Web UI shows: defaults and backends on load, then the LLM server state."""
 
 from __future__ import annotations
 
@@ -17,6 +17,28 @@ def collect_status(cfg: AppConfig) -> dict[str, Any]:
         for name in registry.list_names()
     ]
 
+    return {
+        "default_output_dir": str(cfg.paths.resolve_output_root(reading_mode=False)),
+        "reading_output_dir": str(cfg.paths.resolve_output_root(reading_mode=True)),
+        "vault_configured": bool(cfg.paths.vault_path.strip()),
+        "defaults": {
+            "backend": cfg.conversion.backend,
+            "reading_mode": cfg.conversion.default_mode == NoteMode.READING,
+            "document_type": cfg.conversion.document_type.value,
+            "export_html": cfg.conversion.export_html,
+            "review": cfg.llm.enabled,
+            "fetch_doi": cfg.metadata.fetch_doi,
+            "pdf_action": cfg.conversion.pdf_action.value,
+            "compress_pdf": cfg.conversion.compress_pdf,
+            "llm_model": cfg.llm.model,
+        },
+        "backends": backends,
+        "can_pick_folder": is_macos(),
+    }
+
+
+def collect_llm_status(cfg: AppConfig) -> dict[str, Any]:
+    """Separate from the rest because a server that is off can take seconds to answer."""
     client = OpenAICompatibleClient(cfg.llm)
     llm_status: dict[str, Any] = {
         "reachable": False,
@@ -45,23 +67,4 @@ def collect_status(cfg: AppConfig) -> dict[str, Any]:
         )
     except (PrivacyViolationError, LlmConnectionError) as exc:
         llm_status["error"] = str(exc)
-
-    return {
-        "default_output_dir": str(cfg.paths.resolve_output_root(reading_mode=False)),
-        "reading_output_dir": str(cfg.paths.resolve_output_root(reading_mode=True)),
-        "vault_configured": bool(cfg.paths.vault_path.strip()),
-        "defaults": {
-            "backend": cfg.conversion.backend,
-            "reading_mode": cfg.conversion.default_mode == NoteMode.READING,
-            "document_type": cfg.conversion.document_type.value,
-            "export_html": cfg.conversion.export_html,
-            "review": cfg.llm.enabled,
-            "fetch_doi": cfg.metadata.fetch_doi,
-            "pdf_action": cfg.conversion.pdf_action.value,
-            "compress_pdf": cfg.conversion.compress_pdf,
-            "llm_model": cfg.llm.model,
-        },
-        "backends": backends,
-        "llm": llm_status,
-        "is_macos": is_macos(),
-    }
+    return llm_status

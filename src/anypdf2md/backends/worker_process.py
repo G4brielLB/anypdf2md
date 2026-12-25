@@ -58,8 +58,7 @@ class WorkerProcess:
             try:
                 error, document = self._exchange(process, pdf_path)
             except (EOFError, OSError, pickle.UnpicklingError) as exc:
-                process.kill()
-                code = process.wait()
+                code = _exit_code(process)
                 if timed_out.is_set():
                     raise TimeoutError(
                         f"{self._label} did not finish within "
@@ -96,6 +95,18 @@ class WorkerProcess:
             )
             weakref.finalize(self, _stop, self._process)
         return self._process
+
+
+def _exit_code(process: subprocess.Popen[bytes]) -> int:
+    """Let a crashed worker report its own code before stopping it.
+
+    On Windows, the process we started is a launcher that ends a little after the real one.
+    """
+    try:
+        return process.wait(timeout=_EXIT_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        return process.wait()
 
 
 def _stop(process: subprocess.Popen[bytes]) -> None:

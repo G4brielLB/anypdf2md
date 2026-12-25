@@ -35,10 +35,22 @@ def pick_folder(initial_dir: str = "") -> str:
     return proc.stdout.strip().rstrip("/")
 
 
-def open_path(target: str, *, reveal: bool) -> None:
-    """Open a file, or show it in Finder. Does nothing outside macOS."""
+def open_path(target: str, *, reveal: bool) -> bool:
+    """Open a file, or show it in the file manager. Returns False when it could not start."""
+    command: str | list[str]
     if is_macos():
-        subprocess.Popen(["open", "-R", target] if reveal else ["open", target])
+        command = ["open", "-R", target] if reveal else ["open", target]
+    elif platform.system() == "Windows":
+        # Explorer needs the quotes only around the path, which cannot contain quotes itself
+        path = str(Path(target)).replace('"', "")
+        command = f'explorer /select,"{path}"' if reveal else ["explorer", path]
+    else:
+        command = ["xdg-open", str(Path(target).parent) if reveal else target]
+    try:
+        subprocess.Popen(command)
+    except OSError:
+        return False
+    return True
 
 
 def add_local_tools_to_path() -> None:

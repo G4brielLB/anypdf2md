@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -10,6 +12,7 @@ from typing import Any
 
 from pypdfium2 import PdfiumError
 
+from anypdf2md.backends.child_env import converter_env
 from anypdf2md.backends.cli_backend import BackendOutput, CliBackend
 from anypdf2md.backends.common import count_pages
 from anypdf2md.backends.memory_plan import MemoryProfile, memory_notices, plan_page_ranges
@@ -24,13 +27,19 @@ _CONTENT_FILE = "structured_content.json"
 # The "flash" tier uses no models and stays under 0.5 GB.
 _MEMORY = MemoryProfile(base_gb=3.8, per_page_gb=0.1)
 _LIGHT_TIER = "flash"
+# Older versions stop at the first page with a stamp when they run with PyTorch 2.16:
+# https://github.com/opendatalab/MinerU/issues/5892
+_MINIMUM_VERSION = (4, 5, 2)
+_VERSION_RE = re.compile(r"MinerU version:\s*(\d+)\.(\d+)\.(\d+)")
+_VERSION_TIMEOUT_SECONDS = 60
 
 
 class MinerUBackend(CliBackend):
     """Delegates extraction to the local `mineru-kit` CLI."""
 
     label = "MinerU"
-    install_hint = "uv tool install --python 3.12 mineru"
+    install_hint = 'uv tool install --python 3.12 "mineru>=4.5.2"'
+    models_hint = "mineru-kit models download --tier standard --source huggingface"
 
     @property
     def name(self) -> str:
@@ -52,6 +61,7 @@ class MinerUBackend(CliBackend):
         return plan_page_ranges(page_count, _MEMORY, self._config)
 
     def _extract(self, executable: str, pdf_path: Path, output_dir: Path) -> None:
+        self._require_supported_version(executable)
         ranges = self._page_ranges(pdf_path)
         if len(ranges) == 1:
             super()._extract(executable, pdf_path, output_dir)
@@ -62,6 +72,17 @@ class MinerUBackend(CliBackend):
             part_dir = output_dir / f"part_{start:05}"
             arguments = self._parse_arguments(pdf_path, part_dir, f"{start}-{end}", ocr_mode, tier)
             self._run([executable, *arguments])
+
+    def _require_supported_version(self, executable: str) -> None:
+        version = installed_version(executable)
+        if version is None or version >= _MINIMUM_VERSION:
+            return
+        found, minimum = (".".join(map(str, item)) for item in (version, _MINIMUM_VERSION))
+        raise RuntimeError(
+            f"MinerU {found} is too old: version {minimum} or newer is required. "
+            f"Update it with `{self.install_hint}`, "
+            f"then download its new models with `{self.models_hint}`."
+        )
 
     def _detect_ocr_mode(self, executable: str, pdf_path: Path) -> str:
         """Ask MinerU once for the whole PDF; alone, a part with few words may be sent to OCR."""
@@ -132,6 +153,24 @@ class MinerUBackend(CliBackend):
         except (OSError, ValueError, KeyError, TypeError, AttributeError, PdfiumError):
             return output  # Pages are estimated later
         return output._replace(markdown=markdown, warnings=tuple(recovery.warnings))
+
+
+def installed_version(executable: str) -> tuple[int, int, int] | None:
+    """Return the MinerU version, or nothing when it cannot be read, which never blocks a PDF."""
+    try:
+        proc = subprocess.run(
+            [executable, "--version"],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_VERSION_TIMEOUT_SECONDS,
+            env=converter_env(),
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    match = _VERSION_RE.search(proc.stdout or "")
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
 
 
 def _parse_mode(content: Any) -> str:

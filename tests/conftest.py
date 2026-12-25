@@ -33,3 +33,11 @@ def _docling_reported_as_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "anypdf2md.backends.docling.DoclingBackend.is_available", lambda _self: True
     )
+
+
+@pytest.fixture(autouse=True)
+def _supported_mineru_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests replace the MinerU command, so its version is never asked for real."""
+    monkeypatch.setattr(
+        "anypdf2md.backends.mineru.installed_version", lambda _executable: (4, 5, 2)
+    )

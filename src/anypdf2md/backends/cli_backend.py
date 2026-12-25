@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,9 @@ from anypdf2md.backends.common import (
 )
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document
+
+_ERROR_LINE_RE = re.compile(r"^(?:[\w.]*(?:Error|Exception))\b.*?:", re.MULTILINE)
+_ERROR_MAX_CHARS = 600
 
 
 class BackendOutput(NamedTuple):
@@ -121,8 +125,8 @@ class CliBackend(ABC):
             check=False,
         )
         if proc.returncode != 0:
-            stderr_tail = (proc.stderr or proc.stdout or "").strip()[-400:]
-            raise RuntimeError(f"{self.label} failed (exit {proc.returncode}): {stderr_tail}")
+            detail = _error_detail(proc.stderr or proc.stdout or "")
+            raise RuntimeError(f"{self.label} failed (exit {proc.returncode}): {detail}")
 
     def _resolve_executable(self) -> str | None:
         resolved = shutil.which(self._executable)
@@ -130,3 +134,12 @@ class CliBackend(ABC):
             return resolved
         expanded = Path(self._executable).expanduser()
         return str(expanded) if expanded.is_file() else None
+
+
+def _error_detail(output: str) -> str:
+    """Return the last error from its start, since a long one can hide its cause in the tail."""
+    text = output.strip()
+    errors = list(_ERROR_LINE_RE.finditer(text))
+    if errors:
+        return text[errors[-1].start() :][:_ERROR_MAX_CHARS].strip()
+    return text[-_ERROR_MAX_CHARS:].strip()

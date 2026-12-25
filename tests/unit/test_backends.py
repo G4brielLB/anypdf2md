@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import base64
+import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -14,7 +16,7 @@ from anypdf2md.backends.common import collect_and_rewrite_figures, extract_basic
 from anypdf2md.backends.docling import DoclingBackend
 from anypdf2md.backends.docling_converter import DoclingConverter
 from anypdf2md.backends.marker import MarkerBackend
-from anypdf2md.backends.mineru import MinerUBackend
+from anypdf2md.backends.mineru import MinerUBackend, installed_version
 from anypdf2md.backends.registry import BackendNotAvailableError, BackendRegistry
 from anypdf2md.cli.app import app
 from anypdf2md.config.settings import AppConfig, ConversionConfig
@@ -159,6 +161,45 @@ def test_mineru_backend_parses_subprocess_output(
     assert doc.figures[0].filename == "fig_001.jpg"
     assert "$$E = mc^2$$" in doc.markdown
     assert len(doc.sections) == 2
+
+
+@pytest.mark.parametrize(
+    ("output", "version"),
+    [("MinerU version: 4.5.2\nPython version: 3.12.16", (4, 5, 2)), ("unexpected", None)],
+)
+def test_mineru_version_is_read(output: str, version: tuple[int, int, int] | None) -> None:
+    proc = SimpleNamespace(returncode=0, stdout=output, stderr="")
+    with patch("anypdf2md.backends.mineru.subprocess.run", return_value=proc):
+        assert installed_version("mineru-kit") == version
+
+
+def test_unreadable_mineru_version_does_not_raise() -> None:
+    assert installed_version("nonexistent_mineru_bin") is None
+
+
+@pytest.mark.parametrize("version", [(4, 5, 2), (4, 10, 0), None])
+def test_supported_or_unknown_mineru_version_is_accepted(
+    version: tuple[int, int, int] | None,
+) -> None:
+    with patch("anypdf2md.backends.mineru.installed_version", return_value=version):
+        MinerUBackend()._require_supported_version("mineru-kit")
+
+
+def test_old_mineru_is_refused_with_the_commands_to_update(sample_minimal_pdf: Path) -> None:
+    backend = MinerUBackend()
+    with (
+        patch.object(backend, "_resolve_executable", return_value="mineru-kit"),
+        patch("anypdf2md.backends.mineru.installed_version", return_value=(4, 4, 6)),
+        pytest.raises(RuntimeError, match=r"4\.4\.6 is too old.*mineru>=4\.5\.2.*models download"),
+    ):
+        backend.convert(sample_minimal_pdf)
+
+
+def test_failure_message_shows_the_start_of_a_long_error() -> None:
+    error = "Error: Failed to parse a.pdf: the cause. "
+    script = f"import sys; sys.exit('progress 100%\\n{error}' + 'x' * 900)"
+    with pytest.raises(RuntimeError, match=r"\(exit 1\): Error: Failed to parse"):
+        MarkerBackend()._run([sys.executable, "-c", script])
 
 
 def test_explicit_backend_never_falls_back() -> None:

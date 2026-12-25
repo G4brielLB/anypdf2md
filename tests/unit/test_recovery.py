@@ -194,3 +194,28 @@ def test_first_line_returns_even_when_the_next_page_has_a_similar_one(tmp_path: 
         "1. The appealed ruling examined, with reasons, every constitutional question raised "
         "by the parties." in result
     )
+
+
+def test_party_returns_when_its_name_and_its_role_are_in_other_lines(tmp_path: Path) -> None:
+    first = "APPELLANT: WORKERS PARTY - WP"
+    decision = "The appeals of the Workers Party and of the National Liberal Party - NLP fail."
+    lost = "APPELLANT: NATIONAL LIBERAL PARTY - NLP"
+    blocks = [_block(1, "text", 85, 105, first), _block(1, "text", 485, 505, decision)]
+    page: list[Text] = [(50, 100, first), (50, 200, lost), (50, 500, decision)]
+
+    result, warnings = _run(tmp_path, f"{first}\n\n{decision}", blocks, [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", first, lost, decision]
+    assert "NATIONAL LIBERAL" in warnings[0]
+
+
+def test_line_already_written_in_one_place_does_not_return_twice(tmp_path: Path) -> None:
+    line = "APPELLANT: NATIONAL LIBERAL PARTY - NLP"
+    markdown = f"{_QUESTION}\n\n**APPELLANT:** NATIONAL LIBERAL PARTY - NLP"
+    blocks = [_block(1, "text", 485, 505, _QUESTION)]
+    page: list[Text] = [(50, 200, line), (50, 500, _QUESTION)]
+
+    result, warnings = _run(tmp_path, markdown, blocks, [page])
+
+    assert result.count("LIBERAL") == 1
+    assert not warnings

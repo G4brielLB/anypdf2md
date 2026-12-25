@@ -15,6 +15,7 @@ First public version.
 - Long PDFs are converted in parts that fit the computer's RAM, with a warning when memory is low.
 - `general` document type for reports, books, and other PDFs that are not papers.
 - Text that MinerU leaves out is recovered from the PDF, as text or as a picture, with a warning in the report.
+- A lost line is also recovered when its words exist only in separate places of the page, such as a party in a lawsuit.
 - Large scanned tables also keep their picture, because they may hide drawings.
 - Page numbers and running headers are only removed at the edges of a page, so numbers and short lines in the middle are kept.
 - Plugins: backends, post-processors, metadata extractors, and quality checkers from other packages.

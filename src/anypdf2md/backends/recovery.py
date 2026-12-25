@@ -32,6 +32,8 @@ _VISIBILITY_SCALE = 1.5
 _MIN_TEXT_CONTRAST = 24
 _CHUNK = 6
 _SIMILAR_ABSENT = 0.2  # Share of a line that must be absent when the line next to it is new
+_PIECES_APART = 3  # Chunks of a line that are written, but away from the rest of it
+_PIECES_REACH = 1.25  # Size of that place, in lengths of the line
 _WORD_GAP = 0.012  # Share of the page width
 _COPY_TOLERANCE = 0.15  # Share of the text height
 _EDGE = 0.12  # Share of the page height where headers and footers are
@@ -439,13 +441,47 @@ def _is_new(row: str, written: str) -> bool:
     """
     if _letter_count(row) < 3:
         return bool(_plain(row))
-    return _absent_share(row, written) > 0.5
+    return _absent_share(row, written) > 0.5 or _is_only_in_pieces(row, written)
+
+
+def _is_only_in_pieces(row: str, written: str) -> bool:
+    """Tell whether all the pieces of a line are written, but never together.
+
+    In the parties of a lawsuit, "APPELLANT: PARTY B" can be lost while "APPELLANT: PARTY A" and
+    "PARTY B" are elsewhere on the page. Only the seam between two pieces can be absent: lines with
+    formulas or damaged letters have more absent parts and may be written in another way.
+    """
+    if _letter_count(row) < _MIN_CUT_TEXT:
+        return False
+    chunks = _chunks(row)
+    absent = [index for index, chunk in enumerate(chunks) if chunk not in written]
+    if absent and absent[-1] - absent[0] >= _CHUNK - 1:
+        return False
+    hits = sorted(
+        (match.start(), chunk)
+        for chunk in set(chunks)
+        for match in re.finditer(f"(?={re.escape(chunk)})", written)
+    )
+    reach = len(_plain(row)) * _PIECES_REACH
+    most, first = 0, 0
+    inside: Counter[str] = Counter()
+    for position, chunk in hits:
+        inside[chunk] += 1
+        while hits[first][0] < position - reach:
+            inside[hits[first][1]] -= 1
+            first += 1
+        most = max(most, sum(count > 0 for count in inside.values()))
+    return len(set(chunks)) - len(absent) - most >= _PIECES_APART
 
 
 def _absent_share(row: str, written: str) -> float:
-    text = _plain(row)
-    chunks = [text[i : i + _CHUNK] for i in range(max(len(text) - _CHUNK + 1, 1))]
+    chunks = _chunks(row)
     return sum(chunk not in written for chunk in chunks) / len(chunks)
+
+
+def _chunks(row: str) -> list[str]:
+    text = _plain(row)
+    return [text[i : i + _CHUNK] for i in range(max(len(text) - _CHUNK + 1, 1))]
 
 
 def _new_lines(lines: list[_Line], written: str) -> list[_Line]:

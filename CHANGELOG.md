@@ -23,6 +23,7 @@ First public version.
 - Hidden text is not recovered, and remote images and active code from a PDF are disabled in the Markdown.
 - Notes and PDF copies that you changed are backed up before a new conversion.
 - Optional review by any OpenAI-compatible vision LLM, local by default.
+- The year of a paper comes from its first page when there is no DOI, with a warning when only the date of the file is known.
 - Command line, local drag-and-drop Web UI, and macOS app launcher.
 - Obsidian reading notes that preserve your annotations when a PDF is converted again.
 - Known limitations, found in real documents, are listed in the README and in the agent skill.

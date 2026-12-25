@@ -23,11 +23,12 @@ As linhas que não são de artigos vêm de amostras públicas, a maioria em port
 
 Encontradas em documentos reais. **Um relatório sem avisos não prova que o texto está completo.**
 
-- **Texto inventado em escaneados.** Manuscritos, assinaturas e carimbos podem virar palavras que não existem no documento. Em um escaneado, uma página com carimbo e manuscrito ganhou a frase em inglês "Can be given a 70%".
-- **Texto que some sem aviso.** No mesmo escaneado, o título de um projeto de lei sumiu da página. Em um diário oficial, um processo perdeu um advogado e o réu. Essa página tinha aviso, mas ele não dizia o que faltava.
+- **Texto inventado em escaneados.** Manuscritos, assinaturas e carimbos podem virar palavras que não existem no documento. Em um escaneado, uma página com carimbo e manuscrito ganhou a frase em inglês "Can be given a 70%". O resultado pode mudar de um computador para outro.
+- **Texto que some sem aviso.** No mesmo escaneado, o título de um projeto de lei sumiu da página. Em um diário oficial, um processo perdeu um advogado e o réu. Essa página tinha aviso, mas ele não dizia o que faltava. Em um contrato digital, as palavras de um link sumiram do meio de uma frase.
 - **Assinaturas e nome da vara.** Cabeçalhos e rodapés repetidos são removidos. Em documentos judiciais, eles podem ser o único lugar com o signatário, a data da assinatura, o número do documento ou a vara.
 - **Palavras coladas.** Alguns PDFs, como acórdãos do STF, perdem espaços em nomes e letras maiúsculas: `PAULOMACHADOGUIMARÃES`. Uma busca pelo nome não o encontra.
 - **Sublinhado quebrado.** As tags `<u>` podem cortar uma palavra, como em `<u>extingo o feit</u>o`, o que também atrapalha a busca.
+- **Ano do artigo.** Sem DOI, ano no nome do arquivo ou data impressa na primeira página, o ano é apenas a data de criação do arquivo PDF. O relatório avisa. Com `--type general`, essa data não é usada.
 - **Páginas sem marcador.** Uma página que só tinha cabeçalho, rodapé ou carimbo pode ficar sem `<!-- page: N -->`. Os números das outras páginas continuam certos.
 
 Em uso jurídico, médico ou financeiro, confira nomes, datas, valores e prazos no PDF, que por padrão fica guardado ao lado do Markdown.
@@ -125,7 +126,7 @@ Você precisa de:
 - Cerca de 4 GB livres em disco para o MinerU e seus modelos.
 - 8 GB de RAM ou mais. Veja [Memória](#memória).
 
-Desenvolvido e testado no macOS (Apple Silicon). No Linux, os testes passam e um paper real foi convertido sem placa de vídeo. No Windows só há testes automáticos por enquanto, então [relatos são bem-vindos](https://github.com/G4brielLB/anypdf2md/issues).
+Desenvolvido e testado no macOS (Apple Silicon). No Linux, os testes passam e um paper real foi convertido sem placa de vídeo. No Windows 11, um artigo e quatro documentos jurídicos foram convertidos com placa NVIDIA; computadores sem placa não foram testados nele. [Relatos são bem-vindos](https://github.com/G4brielLB/anypdf2md/issues).
 
 ```bash
 # 1. Instalar o anypdf2md
@@ -229,8 +230,8 @@ uv run python scripts/create_macos_app.py --dest .
 Arraste `AnyPDF2MD.app` para o **Dock** ou para `/Applications`. Ao clicar, ele inicia o servidor local em background (ou reutiliza o servidor já ativo) e abre a interface no navegador com:
 - Drag-and-drop de **1 ou vários PDFs** de uma vez;
 - Switch **"Salvar como Leitura no Obsidian"** (alterna automaticamente entre o template limpo + pasta do projeto e o template completo + vault do Obsidian);
-- Botão **"Escolher pasta…"** abrindo o seletor nativo do Finder;
-- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF (copiar ou não), compressão), status ao vivo do LLM, progresso em tempo real e botões rápidos (**Abrir no Finder**, **Ver HTML**, **Relatório**).
+- Botão **"Escolher pasta…"** abrindo o seletor nativo do Finder (só no macOS; nos outros sistemas, digite o caminho);
+- Todas as opções (`backend`, `--html`, `--review`, `--fetch-doi`, ação do PDF (copiar ou não), compressão), status ao vivo do LLM, progresso em tempo real e botões rápidos (**Abrir pasta**, **Ver HTML**, **Relatório**).
 
 ---
 

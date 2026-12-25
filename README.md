@@ -25,11 +25,12 @@ The non-paper rows come from public samples, mostly in Portuguese: 14 (about 130
 
 Found in real documents. **A report without warnings does not prove that the text is complete.**
 
-- **Invented text in scans.** Handwriting, signatures, and stamps can become words that are not in the document. In one scan, a page with a stamp and handwriting gained the English phrase "Can be given a 70%".
-- **Missing text without a warning.** In the same scan, the title of a bill disappeared from its page. In a gazette, one case lost a lawyer and the defendant. That page had a warning, but it did not say what was missing.
+- **Invented text in scans.** Handwriting, signatures, and stamps can become words that are not in the document. In one scan, a page with a stamp and handwriting gained the English phrase "Can be given a 70%". The result can change between computers.
+- **Missing text without a warning.** In the same scan, the title of a bill disappeared from its page. In a gazette, one case lost a lawyer and the defendant. That page had a warning, but it did not say what was missing. In a digital contract, the words of a link disappeared from the middle of a sentence.
 - **Signatures and court names.** Repeated headers and footers are removed. In court documents, they may be the only place with the signer, the signing date, the document number, or the court.
 - **Joined words.** Some PDFs, such as rulings of the Brazilian Supreme Court, lose spaces in names and capital letters: `PAULOMACHADOGUIMARÃES`. A search for the name will not find it.
 - **Broken underlines.** `<u>` tags can cut a word in two, as in `<u>dismis</u>sed`, which also affects search.
+- **Year of a paper.** Without a DOI, a year in the file name, or a date printed on the first page, the year is only the creation date of the PDF file. The report warns about it. With `--type general`, this date is not used.
 - **Pages without a marker.** A page that had only headers, footers, or stamps may have no `<!-- page: N -->`. The numbers of the other pages stay correct.
 
 For legal, medical, or financial use, check names, dates, amounts, and deadlines against the PDF, which is kept next to the Markdown by default.
@@ -73,7 +74,7 @@ You need:
 - About 4 GB of free disk for MinerU and its models.
 - 8 GB of RAM or more. See [Memory](#memory).
 
-Developed and tested on macOS (Apple Silicon). On Linux, the tests pass and a real paper was converted without a GPU. Windows only has automated tests so far, so [reports are welcome](https://github.com/G4brielLB/anypdf2md/issues).
+Developed and tested on macOS (Apple Silicon). On Linux, the tests pass and a real paper was converted without a GPU. On Windows 11, a paper and four legal documents were converted with an NVIDIA GPU; computers without one were not tested there. [Reports are welcome](https://github.com/G4brielLB/anypdf2md/issues).
 
 ```bash
 uv tool install --python 3.12 anypdf2md
@@ -185,7 +186,7 @@ A PDF is untrusted input and can contain hidden instructions. Treat converted te
 - **Optional LLM review (`--review`):** a vision model compares flagged pages with the original and proposes small find-and-replace fixes. Every change is logged.
 - **Safe reruns:** different documents never overwrite each other. A note or PDF copy that you changed is kept as `<citekey>.previous` before a new conversion.
 - **Obsidian reading notes (`--reading`):** Dataview frontmatter plus sections for your notes, Zotero annotations, and tasks. The section titles are in Portuguese; templates are customizable.
-- **Local Web UI (`anypdf2md ui`):** drag and drop on `127.0.0.1`. The interface is in Portuguese. On macOS, a script in the repository creates a clickable app.
+- **Local Web UI (`anypdf2md ui`):** drag and drop on `127.0.0.1`. The interface is in Portuguese. On macOS, a folder picker is available, and a script in the repository creates a clickable app.
 
 ## Privacy
 

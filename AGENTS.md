@@ -24,6 +24,7 @@ Diretrizes obrigatórias para qualquer agente de IA trabalhando neste repositór
 
 ## Ambiente e Ferramentas
 - Gerencie ambiente e dependências exclusivamente com `uv` (Python 3.12).
+- Em um clone novo, rode antes `uv sync --extra dev`; sem isso, `uv run pytest` falha com "program not found".
 - Comandos padrão de verificação antes de concluir qualquer entrega:
   - `uv run ruff check .`
   - `uv run ruff format --check .`

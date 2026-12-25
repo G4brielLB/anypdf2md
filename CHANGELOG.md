@@ -4,11 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-25
 
 First public version.
 
 - PDF to Markdown and optional semantic HTML, with MinerU, Docling, and Marker backends.
+- MinerU 4.5.2 or newer is required, because older versions can fail on PDFs with stamps.
 - Batch conversion of files and folders, with JSON output for scripts and agents.
 - Exact page markers in the Markdown.
 - Long PDFs are converted in parts that fit the computer's RAM, with a warning when memory is low.
@@ -24,3 +25,4 @@ First public version.
 - Optional review by any OpenAI-compatible vision LLM, local by default.
 - Command line, local drag-and-drop Web UI, and macOS app launcher.
 - Obsidian reading notes that preserve your annotations when a PDF is converted again.
+- Known limitations, found in real documents, are listed in the README and in the agent skill.

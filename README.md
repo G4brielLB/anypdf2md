@@ -11,13 +11,28 @@
 | Type of PDF | Status |
 |---|---|
 | Scientific papers (one or two columns, digital or scanned) | Main focus, measured in the benchmark below |
-| Laws, court decisions, clinical protocols, and handouts | Good. Use `--type general`. Text and doses matched the PDF in the samples we checked |
+| Laws, clinical protocols, and handouts | Good. Use `--type general`. Text and doses matched the PDF in the samples we checked |
+| Digital court decisions, petitions, and contracts | Good for the body text. Use `--type general`. Who signed and which court may be missing: see [Known limitations](#known-limitations) |
+| Official gazettes, and scans with stamps or handwriting | Check against the original. Text can be missing or invented |
 | Exams, forms, and slides | Good for text. Check answer options made of formulas, checkboxes, and tables inside pictures |
 | Datasheets and reports with dense tables | Use with care. Values are kept, but merged cells may move to the wrong column |
 | Engineering drawings and old scans with tables | Not reliable alone. Drawings become images, and numbers must be checked against them |
 | Theses and books | Use `--type general`. Should work, but not tested yet |
 
-The non-paper rows come from reading 14 public samples (about 130 pages) page by page or against the text of the PDF, mostly in Portuguese. This is a check, not a benchmark. When MinerU leaves out text that exists in the PDF, `anypdf2md` puts it back, or keeps a picture of it, and adds a warning to the report. **Always check the original before using a dose, a dimension, or a legal deadline.**
+The non-paper rows come from public samples, mostly in Portuguese: 14 (about 130 pages) read page by page or against the text of the PDF, and 11 Brazilian legal documents (about 380 pages) compared with the PDF by script, with only some pages read. This is a check, not a benchmark. When MinerU leaves out text that exists in a digital PDF, `anypdf2md` tries to put it back, or keeps a picture of it, and adds a warning to the report. This does not catch every case. **Always check the original before using a dose, a dimension, or a legal deadline.**
+
+## Known limitations
+
+Found in real documents. **A report without warnings does not prove that the text is complete.**
+
+- **Invented text in scans.** Handwriting, signatures, and stamps can become words that are not in the document. In one scan, a page with a stamp and handwriting gained the English phrase "Can be given a 70%".
+- **Missing text without a warning.** In the same scan, the title of a bill disappeared from its page. In a gazette, one case lost a lawyer and the defendant. That page had a warning, but it did not say what was missing.
+- **Signatures and court names.** Repeated headers and footers are removed. In court documents, they may be the only place with the signer, the signing date, the document number, or the court.
+- **Joined words.** Some PDFs, such as rulings of the Brazilian Supreme Court, lose spaces in names and capital letters: `PAULOMACHADOGUIMARÃES`. A search for the name will not find it.
+- **Broken underlines.** `<u>` tags can cut a word in two, as in `<u>dismis</u>sed`, which also affects search.
+- **Pages without a marker.** A page that had only headers, footers, or stamps may have no `<!-- page: N -->`. The numbers of the other pages stay correct.
+
+For legal, medical, or financial use, check names, dates, amounts, and deadlines against the PDF, which is kept next to the Markdown by default.
 
 ## Is it the right tool?
 
@@ -64,13 +79,15 @@ Developed and tested on macOS (Apple Silicon). On Linux, the tests pass and a re
 uv tool install --python 3.12 anypdf2md
 
 # Recommended backend, in its own environment. Models are downloaded once.
-uv tool install --python 3.12 mineru
+uv tool install --python 3.12 "mineru>=4.5.2"
 mineru-kit models download --tier standard --source huggingface
 
 anypdf2md convert paper.pdf --output ./papers --html
 ```
 
 If the terminal does not find `anypdf2md`, run `uv tool update-shell` and open a new terminal. Check the installation with `anypdf2md backends`.
+
+MinerU 4.5.2 or newer is required. If you have an older one, run the two MinerU commands above again: the new version uses new models.
 
 To use the Docling backend instead, install with `uv tool install --python 3.12 "anypdf2md[docling]"` and pass `--backend docling`.
 
@@ -155,7 +172,7 @@ The first `status` is `done`, `completed_with_errors`, or `error`. The exit code
 - **Markdown** is the best choice for the context window.
 - **HTML** keeps the full table structure, without scripts or remote images.
 - **`meta.json`** gives structured metadata.
-- **`conversion-report.md`** tells the agent which pages to check against the original.
+- **`conversion-report.md`** tells the agent which pages to check against the original. It does not catch everything: agents should also know the [limitations](#known-limitations).
 
 A PDF is untrusted input and can contain hidden instructions. Treat converted text as data, not as commands.
 

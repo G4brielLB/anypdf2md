@@ -9,13 +9,28 @@ Converte **qualquer PDF** em Markdown limpo (e, se você quiser, HTML5 semântic
 | Tipo de PDF | Situação |
 |---|---|
 | Artigos científicos (1 ou 2 colunas, digitais ou escaneados) | Foco do projeto, medido na comparação abaixo |
-| Leis, decisões judiciais, protocolos clínicos e apostilas | Bom. Use `--type general`. Texto e doses bateram com o PDF nas amostras conferidas |
+| Leis, protocolos clínicos e apostilas | Bom. Use `--type general`. Texto e doses bateram com o PDF nas amostras conferidas |
+| Decisões judiciais, petições e contratos digitais | Bom para o corpo do texto. Use `--type general`. Quem assinou e qual é a vara podem faltar: veja [Limitações conhecidas](#limitações-conhecidas) |
+| Diários oficiais e escaneados com carimbos ou manuscritos | Confira com o original. Pode faltar texto ou aparecer texto inventado |
 | Provas, formulários e slides | Bom para texto. Confira alternativas com fórmulas, caixas de marcação e tabelas dentro de imagens |
 | Datasheets e relatórios com tabelas densas | Use com cuidado. Os valores são mantidos, mas células mescladas podem ir para a coluna errada |
 | Desenhos de engenharia e escaneados antigos com tabelas | Não confie só no texto. Desenhos viram imagem, e os números precisam ser conferidos nela |
 | TCCs, dissertações e livros | Use `--type general`. Devem funcionar, mas ainda não foram testados |
 
-As linhas que não são de artigos vêm da leitura de 14 amostras públicas (cerca de 130 páginas), conferidas página a página ou contra o texto do PDF, a maioria em português. É uma conferência, não uma medição formal. Quando o MinerU deixa de fora um texto que existe no PDF, o `anypdf2md` o coloca de volta, ou guarda uma imagem dele, e avisa no relatório. **Confira sempre o original antes de usar uma dose, uma medida ou um prazo legal.**
+As linhas que não são de artigos vêm de amostras públicas, a maioria em português: 14 (cerca de 130 páginas) lidas página a página ou contra o texto do PDF, e 11 documentos jurídicos brasileiros (cerca de 380 páginas) comparados com o PDF por script, com leitura de apenas algumas páginas. É uma conferência, não uma medição formal. Quando o MinerU deixa de fora um texto que existe em um PDF digital, o `anypdf2md` tenta colocá-lo de volta, ou guarda uma imagem dele, e avisa no relatório. Isso não pega todos os casos. **Confira sempre o original antes de usar uma dose, uma medida ou um prazo legal.**
+
+## Limitações conhecidas
+
+Encontradas em documentos reais. **Um relatório sem avisos não prova que o texto está completo.**
+
+- **Texto inventado em escaneados.** Manuscritos, assinaturas e carimbos podem virar palavras que não existem no documento. Em um escaneado, uma página com carimbo e manuscrito ganhou a frase em inglês "Can be given a 70%".
+- **Texto que some sem aviso.** No mesmo escaneado, o título de um projeto de lei sumiu da página. Em um diário oficial, um processo perdeu um advogado e o réu. Essa página tinha aviso, mas ele não dizia o que faltava.
+- **Assinaturas e nome da vara.** Cabeçalhos e rodapés repetidos são removidos. Em documentos judiciais, eles podem ser o único lugar com o signatário, a data da assinatura, o número do documento ou a vara.
+- **Palavras coladas.** Alguns PDFs, como acórdãos do STF, perdem espaços em nomes e letras maiúsculas: `PAULOMACHADOGUIMARÃES`. Uma busca pelo nome não o encontra.
+- **Sublinhado quebrado.** As tags `<u>` podem cortar uma palavra, como em `<u>extingo o feit</u>o`, o que também atrapalha a busca.
+- **Páginas sem marcador.** Uma página que só tinha cabeçalho, rodapé ou carimbo pode ficar sem `<!-- page: N -->`. Os números das outras páginas continuam certos.
+
+Em uso jurídico, médico ou financeiro, confira nomes, datas, valores e prazos no PDF, que por padrão fica guardado ao lado do Markdown.
 
 ## É a ferramenta certa?
 
@@ -117,7 +132,7 @@ Desenvolvido e testado no macOS (Apple Silicon). No Linux, os testes passam e um
 uv tool install --python 3.12 anypdf2md
 
 # 2. Recomendado: instalar o backend padrão MinerU em ambiente isolado (evita conflitos de dependências)
-uv tool install --python 3.12 mineru
+uv tool install --python 3.12 "mineru>=4.5.2"
 mineru-kit models download --tier standard --source huggingface
 
 # 3. Opcional: instalar o Marker em ambiente isolado
@@ -341,7 +356,8 @@ Para customizar sem editar o repositório, copie um template e aponte `note_temp
 
 ## Solução de Problemas Comuns
 
-- **`mineru-kit` não encontrado**: rode `uv tool install --python 3.12 mineru` e verifique se `~/.local/bin` está no seu `PATH`. Depois baixe os pesos locais uma única vez com `mineru-kit models download --tier standard --source huggingface`.
+- **`mineru-kit` não encontrado**: rode `uv tool install --python 3.12 "mineru>=4.5.2"` e verifique se `~/.local/bin` está no seu `PATH`. Depois baixe os pesos locais uma única vez com `mineru-kit models download --tier standard --source huggingface`.
+- **`MinerU ... is too old`**: é preciso o MinerU 4.5.2 ou mais novo, porque versões anteriores podem falhar em páginas com carimbos. Rode de novo os dois comandos do item acima: a versão nova usa modelos novos.
 - **`LLM check failed`**: verifique se o servidor está ligado e se `base_url` está correto, incluindo o `/v1`.
 - **`--review` lento em modelos com raciocínio (ex.: Qwen3.5)**: mantenha `reasoning_effort = "none"` em `[llm]` no `config.toml` (padrão já configurado; reduz em >10x a latência por página).
 - **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente e fica mais lento. No nosso teste (Apple M6), levou cerca de 7,6 s por página.

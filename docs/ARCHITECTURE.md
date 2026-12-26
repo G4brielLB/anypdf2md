@@ -71,6 +71,8 @@ If a backend does not report pages, they are estimated from the PDF text. Estima
 
 MinerU's peak memory grows with the number of pages, and it does not check the available RAM. `backends/memory_plan.py` divides a long PDF into page ranges of similar size that fit `max_memory_share` of the **total** RAM, so the same computer always gives the same result. Free memory is only used for warnings.
 
+`backends/page_triage.py` keeps plain pages away from the AI models. It first looks at what is drawn on each page (images, lines, math fonts), then checks what the `flash` tier found: a table, a formula, three texts side by side, or a paragraph whose letters are not in the order of the PDF text send the page to the full tier. `backends/mineru.py` then puts the pages of both tiers in order by their markers. If any step fails, the full tier reads the whole PDF.
+
 `MinerUBackend` asks MinerU once whether the whole PDF needs OCR and uses the answer for every part, because a part with few words could be sent to OCR by mistake. `join_page_ranges` rebuilds a paragraph divided between two parts. A table that crosses the division stays in two pieces.
 
 Converters run with `HF_DEACTIVATE_ASYNC_LOAD=1` (`child_env.py`), because loading models in several threads can deadlock.

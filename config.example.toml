@@ -52,6 +52,9 @@ min_figure_height = 80
 mineru_cmd = "mineru-kit"
 # Optional MinerU parse tier: "" (auto) | "flash" | "basic" | "standard" | "advanced"
 mineru_tier = ""
+# Read plain text pages of digital PDFs with the "flash" tier, which needs no AI models, and only
+# the other pages (tables, formulas, figures, scans) with the tier above
+mineru_fast_plain_pages = true
 marker_cmd = "marker_single"
 # Marker conversion mode: "auto" | "fast" | "balanced" | "accurate"
 marker_mode = "balanced"

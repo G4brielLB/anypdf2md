@@ -134,6 +134,7 @@ Tested on a 32 GB Mac, where a 108-page PDF peaked at 7.8 GB in one piece and at
 
 - The terminal, the Web UI log, and `notices` in the JSON result tell you when a PDF is divided or free memory looks low.
 - **Dedicated GPUs:** the calculation looks at RAM, not at the memory of the graphics card. MinerU asks for 8 GB of VRAM for its default tier. With 4 GB, set `mineru_tier = "basic"`.
+- **Plain pages skip the AI models.** When at least half of a digital PDF is plain text, those pages use MinerU's light `flash` tier, and only tables, formulas, figures, and scans use the full one. A page stays in the light tier only if each of its paragraphs matches the text of the PDF, in the same order. The heading marks (`#`) of these pages can be less accurate. To turn it off, set `mineru_fast_plain_pages = false`.
 - To choose the size yourself, set `pages_per_chunk` in the configuration file, or `0` to never divide.
 
 ## Use with LLMs and agents

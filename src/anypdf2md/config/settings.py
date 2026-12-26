@@ -86,6 +86,7 @@ class ConversionConfig(BaseModel):
     min_figure_height: int = 80
     mineru_cmd: str = "mineru-kit"
     mineru_tier: str = ""
+    mineru_fast_plain_pages: bool = True
     marker_cmd: str = "marker_single"
     marker_mode: str = "balanced"
     backend_timeout_seconds: int = 600

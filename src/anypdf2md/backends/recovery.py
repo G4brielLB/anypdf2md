@@ -36,6 +36,7 @@ _PIECES_APART = 3  # Chunks of a line that are written, but away from the rest o
 _PIECES_REACH = 1.25  # Size of that place, in lengths of the line
 _WORD_GAP = 0.012  # Share of the page width
 _COPY_TOLERANCE = 0.15  # Share of the text height
+_MAX_NEW_SHARE = 0.2  # Letters of a header that are not in any repeated line
 _EDGE = 0.12  # Share of the page height where headers and footers are
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -72,11 +73,12 @@ class MissingContentRecovery:
         """`running_text` also restores headers and footers that do not repeat."""
         for page, offset in self._starts.items():
             self._insertions.append(_Insertion(offset, page, 0, page_marker(page)))
-        if running_text:
-            self._restore_running_text()
         with pdfium.PdfDocument(pdf_path) as pdf:
             numbers = [number for number in pages if 1 <= number <= len(pdf)]
-            layers = {number: _text_lines(pdf[number - 1]) for number in numbers}
+            # These pages may be only a part of the PDF, too few to show what repeats
+            layers = {index + 1: _text_lines(pdf[index]) for index in range(len(pdf))}
+            if running_text:
+                self._restore_running_text(_repeated_lines(layers, minimum=2))
             repeated = _repeated_lines(layers)
             for number in numbers:
                 has_text = sum(len(line.text) for line in layers[number]) >= _MIN_TEXT_LAYER
@@ -104,17 +106,18 @@ class MissingContentRecovery:
     def _page_blocks(self, page: int) -> list[Block]:
         return [block for block in self._blocks if block.page == page]
 
-    def _restore_running_text(self) -> None:
+    def _restore_running_text(self, repeated: set[str]) -> None:
         running = [b for b in self._blocks if b.kind in {"header", "footer"} and b.texts]
         texts = [_LINK_RE.sub(r"\1", block.texts[0]).strip() for block in running]
-        first_page = min((block.page for block in self._blocks), default=1)
         for block, text in zip(running, texts, strict=True):
             # The first page keeps its header, which may be the only place with the title
-            is_first = block.page == first_page and block.kind == "header"
+            is_first = block.page == 1 and block.kind == "header"
             others = (t for b, t in zip(running, texts, strict=True) if b.page != block.page)
             if len(_plain(text)) < 4:
                 continue
-            if not is_first and any(_similar(text, other) for other in others):
+            if not is_first and (
+                _is_made_of(text, repeated) or any(_similar(text, other) for other in others)
+            ):
                 continue
             if _plain(text) in _plain(self._page_text(block.page)):
                 continue
@@ -350,14 +353,14 @@ def _is_at_edge(line: _Line) -> bool:
     return line.box[1] < _EDGE or line.box[3] > 1 - _EDGE
 
 
-def _repeated_lines(layers: dict[int, list[_Line]]) -> set[str]:
+def _repeated_lines(layers: dict[int, list[_Line]], minimum: int = 3) -> set[str]:
     counts = Counter(
         shape
         for lines in layers.values()
         for shape in {_shape(x.text) for x in lines if _is_at_edge(x)}
     )
     # One letter alternatives repeat too, so only longer texts can be running headers
-    return {shape for shape, count in counts.items() if count >= 3 and len(shape) >= 6}
+    return {shape for shape, count in counts.items() if count >= minimum and len(shape) >= 6}
 
 
 def _segments(lines: list[_Line]) -> list[_Line]:
@@ -565,6 +568,14 @@ def _plain(text: str) -> str:
 def _shape(text: str) -> str:
     """Ignore digits, so a header with the page number still counts as repeated."""
     return re.sub(r"[\W\d_]+", "", text).casefold()
+
+
+def _is_made_of(text: str, repeated: set[str]) -> bool:
+    """Tell whether a header, which may have many lines, has almost only repeated ones."""
+    shape = rest = _shape(text)
+    for line in sorted(repeated, key=len, reverse=True):
+        rest = rest.replace(line, "")
+    return len(rest) < len(shape) * _MAX_NEW_SHARE
 
 
 def _similar(a: str, b: str) -> bool:

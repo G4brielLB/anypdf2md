@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+### Added
+
+- Plain text pages of digital PDFs are read with MinerU's light `flash` tier, without AI models, and only the other pages use the full tier. Pages where the light tier changes the order of the text go to the full tier. Turn it off with `mineru_fast_plain_pages = false`.
+
+### Changed
+
+- Headers and footers of a PDF converted in parts are compared with the whole document, so a repeated one is no longer restored in each part.
+
 ## [0.1.1] - 2026-12-26
 
 ### Fixed

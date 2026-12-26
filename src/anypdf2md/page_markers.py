@@ -63,6 +63,12 @@ def split_marked_pages(markdown: str) -> list[str]:
     return [page for page in pages if page.strip()]
 
 
+def marked_page(text: str) -> int | None:
+    """Return the page of a text that starts with a marker."""
+    match = _MARKER_RE.match(text)
+    return int(match[1]) if match else None
+
+
 def join_page_ranges(parts: Iterable[str]) -> str:
     """Join consecutive parts of a document, rebuilding a paragraph divided between two of them."""
     blocks: list[str] = []

@@ -166,6 +166,7 @@ Testado em um Mac de 32 GB, onde um PDF de 108 páginas chegou a 7,8 GB inteiro 
 
 - O terminal, o log da interface gráfica e o campo `notices` do JSON avisam quando um PDF é dividido ou a memória livre parece pouca.
 - **Placa de vídeo dedicada:** o cálculo considera a RAM, não a memória da placa. O MinerU pede 8 GB de VRAM no nível padrão. Com 4 GB, use `mineru_tier = "basic"`.
+- **Páginas simples dispensam os modelos de IA.** Quando pelo menos metade de um PDF digital é texto simples, essas páginas usam o nível leve do MinerU (`flash`), e só tabelas, fórmulas, figuras e escaneados usam o completo. Uma página só fica no nível leve se cada parágrafo dela bater com o texto do PDF, na mesma ordem. As marcas de título (`#`) dessas páginas podem ser menos precisas. Para desligar, use `mineru_fast_plain_pages = false`.
 - Para escolher o tamanho das partes, ajuste `pages_per_chunk` no arquivo de configuração, ou use `0` para nunca dividir.
 
 ---

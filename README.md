@@ -31,6 +31,7 @@ Found in real documents. **A report without warnings does not prove that the tex
 - **Joined words.** Some PDFs, such as rulings of the Brazilian Supreme Court, lose spaces in names and capital letters: `PAULOMACHADOGUIMARÃES`. A search for the name will not find it.
 - **Broken underlines.** `<u>` tags can cut a word in two, as in `<u>dismis</u>sed`, which also affects search.
 - **Year of a paper.** Without a DOI, a year in the file name, or a date printed on the first page, the year is only the creation date of the PDF file. The report warns about it. With `--type general`, this date is not used.
+- **DOI of a paper.** It is checked by comparing the title that CrossRef has with the document. With `--no-fetch-doi`, or when the lookup fails, there is no check, and a DOI cited at the start of the paper can be taken as its own. A correct DOI can also be left out, with a warning, when the registered title is very different from the printed one.
 - **Pages without a marker.** A page that had only headers, footers, or stamps may have no `<!-- page: N -->`. The numbers of the other pages stay correct.
 
 For legal, medical, or financial use, check names, dates, amounts, and deadlines against the PDF, which is kept next to the Markdown by default.
@@ -51,18 +52,18 @@ Five open-access papers (92 pages) scored against the official arXiv HTML, plus 
 
 | Tool | Text found | Table rows | Equations | Scanned text | Seconds per page |
 |---|---:|---:|---:|---:|---:|
-| **anypdf2md** (MinerU backend) | 99.8% | 98.9% | **100%** | 100% | 1.5 |
-| MinerU alone | 99.8% | 98.9% | **100%** | 100% | 1.6 |
-| Docling | 99.8% | 96.3% | 0% | 97.9% | 0.7 |
-| Marker | 99.4% | 97.8% | 42% | 100% | 0.6 |
-| PyMuPDF4LLM | 99.0% | 93.3% | 0% | 0% | **0.2** |
+| **anypdf2md** (MinerU backend) | 99.6% | 98.9% | **100%** | 100% | 0.8 |
+| MinerU alone | 99.5% | 98.9% | **100%** | 100% | 0.8 |
+| Docling | 99.8% | 96.3% | 0% | 97.9% | 0.5 |
+| Marker | 99.4% | 97.8% | 42% | 100% | 0.4 |
+| PyMuPDF4LLM | 99.0% | 93.3% | 0% | 0% | **0.1** |
 
 What this means:
 
 - **The extraction accuracy comes from MinerU.** `anypdf2md` adds the cleanup, figure files, metadata, quality report, and review around it.
 - **For plain digital text, faster tools are enough.** The difference appears in equations, and in scans for tools without OCR.
-- **Scans are slower with MinerU.** The times above are for the digital papers. The scanned one took 7.6 seconds per page with MinerU, 1.7 with Docling, and 0.6 with Marker.
-- **Token counts are similar** (88k to 97k for the five papers) when images are ignored. MinerU's default Markdown embeds images as base64, which would take about 2.4 million tokens. `anypdf2md` saves them as files.
+- **Scans are slower with MinerU.** The times above are for the digital papers. The scanned one took 3.5 seconds per page with MinerU, 1.1 with Docling, and 0.5 with Marker.
+- **Token counts are similar** (88k to 97k for the five papers) when images are ignored. MinerU's default Markdown embeds images as base64, which would take about 2.3 million tokens. `anypdf2md` saves them as files.
 
 This is a small test by the project's author, with 26 equations and 267 table rows. Docling can decode equations with an option that is off by default. See the [method, versions, and per-paper results](https://github.com/G4brielLB/anypdf2md/blob/main/benchmarks/README.md).
 

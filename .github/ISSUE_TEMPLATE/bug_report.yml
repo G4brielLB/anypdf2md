@@ -20,7 +20,7 @@ body:
     id: environment
     attributes:
       label: Version, backend, and operating system
-      placeholder: anypdf2md 0.1.0, mineru, macOS
+      placeholder: anypdf2md 0.1.1, mineru, macOS
     validations:
       required: true
   - type: input

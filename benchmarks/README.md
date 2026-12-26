@@ -1,6 +1,6 @@
 # Benchmark
 
-Run it yourself (downloads about 13 MB of papers and takes around 12 minutes on an Apple M6):
+Run it yourself (downloads about 13 MB of papers and takes around 5 minutes on an Apple M6):
 
 ```bash
 uv sync --extra dev --extra docling
@@ -23,7 +23,7 @@ MinerU and Marker must be installed as described in the main README.
 
 ## Versions
 
-anypdf2md 0.1.0, MinerU 4.4.6, Marker 2.2.1, Docling 2.159.1, PyMuPDF4LLM 2.3. Measured on 2026-12-24 with default settings.
+anypdf2md 0.1.1, MinerU 4.5.2, Marker 2.2.1, Docling 2.159.1, PyMuPDF4LLM 2.3. Measured on 2026-12-26 with default settings.
 
 ## Limitations
 
@@ -31,8 +31,8 @@ anypdf2md 0.1.0, MinerU 4.4.6, Marker 2.2.1, Docling 2.159.1, PyMuPDF4LLM 2.3. M
 - The scan is synthetic: a clean 200 dpi image, without skew or stains.
 - One timing run per PDF.
 - Marker ran in its default mode, which is `fast` on a Mac. Its `balanced` and `vllm` modes use a larger model and may do better with equations. They were not measured.
-- Two runs hung while preparing these results: Docling once on 2401.04088v1, and MinerU once on 2312.00752v2 (called by `anypdf2md`). Both worked when repeated, and the times shown are from the repeated runs. The script now stops a run after 5 minutes, tries up to 3 times, and records the hangs in `results.json`. A later MinerU hang was traced to a deadlock in `safetensors` 0.8.0 while `transformers` loads models in several threads. `anypdf2md` now turns off that parallel loading. The Docling hang may have the same cause, but this was not confirmed.
-- Peak memory was measured only on this computer (Apple M6, 32 GB): MinerU took 3.9 GB for 9 pages and 6.4 GB for 36, Docling 3.9 and 3.8 GB, and Marker 1.5 GB for 9 pages.
+- No run hung this time. In the previous measurement, two did: Docling once on 2401.04088v1, and MinerU once on 2312.00752v2 (called by `anypdf2md`). Both worked when repeated. The script stops a run after 5 minutes, tries up to 3 times, and records the hangs in `results.json`. A later MinerU hang was traced to a deadlock in `safetensors` 0.8.0 while `transformers` loads models in several threads. `anypdf2md` now turns off that parallel loading. The Docling hang may have the same cause, but this was not confirmed.
+- Peak memory was measured only on this computer (Apple M6, 32 GB), in the previous measurement, with MinerU 4.4.6: MinerU took 3.9 GB for 9 pages and 6.4 GB for 36, Docling 3.9 and 3.8 GB, and Marker 1.5 GB for 9 pages.
 - The scoring script was written by the author of `anypdf2md`. Corrections are welcome.
 
 ## Results by paper
@@ -41,12 +41,12 @@ Each cell shows text / table rows / equations, as percentages, then seconds. `-`
 
 | Paper | pymupdf4llm | docling | marker | mineru | anypdf2md |
 |---|---|---|---|---|---|
-| 2310.06825v1 | 100 / 100 / -, 4s | 100 / 100 / -, 9s | 100 / 100 / -, 6s | 100 / 94 / -, 11s | 100 / 94 / -, 12s |
-| 2501.17887v1 | 100 / 100 / -, 1s | 100 / 100 / -, 6s | 100 / 100 / -, 4s | 100 / 100 / -, 8s | 100 / 100 / -, 9s |
-| 2401.04088v1 | 99 / 100 / 0, 3s | 100 / 100 / 0, 13s | 99 / 100 / 67, 8s | 100 / 100 / 100, 26s | 100 / 100 / 100, 22s |
-| 2305.14314v1 | 97 / 93 / 0, 4s | 100 / 99 / 0, 19s | 99 / 98 / 67, 15s | 100 / 100 / 100, 36s | 100 / 100 / 100, 34s |
-| 2312.00752v2 | 100 / 91 / 0, 5s | 100 / 92 / 0, 20s | 100 / 96 / 29, 22s | 100 / 98 / 100, 66s | 100 / 98 / 100, 62s |
-| 2310.06825v1-scan | 0 / 0 / -, 1s | 98 / 100 / -, 15s | 100 / 100 / -, 6s | 100 / 100 / -, 69s | 100 / 100 / -, 69s |
+| 2310.06825v1 | 100 / 100 / -, 3s | 100 / 100 / -, 8s | 100 / 100 / -, 6s | 100 / 94 / -, 10s | 100 / 94 / -, 9s |
+| 2501.17887v1 | 100 / 100 / -, 1s | 100 / 100 / -, 5s | 100 / 100 / -, 3s | 100 / 100 / -, 6s | 100 / 100 / -, 7s |
+| 2401.04088v1 | 99 / 100 / 0, 3s | 100 / 100 / 0, 8s | 99 / 100 / 67, 5s | 100 / 100 / 100, 10s | 100 / 100 / 100, 11s |
+| 2305.14314v1 | 97 / 93 / 0, 3s | 100 / 99 / 0, 12s | 99 / 98 / 67, 10s | 99 / 100 / 100, 18s | 99 / 100 / 100, 19s |
+| 2312.00752v2 | 100 / 91 / 0, 4s | 100 / 92 / 0, 13s | 100 / 96 / 29, 16s | 100 / 98 / 100, 24s | 100 / 98 / 100, 25s |
+| 2310.06825v1-scan | 0 / 0 / -, <1s | 98 / 100 / -, 10s | 100 / 100 / -, 4s | 100 / 100 / -, 32s | 100 / 100 / -, 32s |
 
 ## Papers
 

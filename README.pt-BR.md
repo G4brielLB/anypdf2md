@@ -29,6 +29,7 @@ Encontradas em documentos reais. **Um relatório sem avisos não prova que o tex
 - **Palavras coladas.** Alguns PDFs, como acórdãos do STF, perdem espaços em nomes e letras maiúsculas: `PAULOMACHADOGUIMARÃES`. Uma busca pelo nome não o encontra.
 - **Sublinhado quebrado.** As tags `<u>` podem cortar uma palavra, como em `<u>extingo o feit</u>o`, o que também atrapalha a busca.
 - **Ano do artigo.** Sem DOI, ano no nome do arquivo ou data impressa na primeira página, o ano é apenas a data de criação do arquivo PDF. O relatório avisa. Com `--type general`, essa data não é usada.
+- **DOI do artigo.** Ele é conferido comparando o título registrado no CrossRef com o documento. Com `--no-fetch-doi`, ou quando a consulta falha, não há essa conferência, e um DOI citado no começo do artigo pode ser tomado como o dele. Um DOI correto também pode ficar de fora, com aviso, quando o título registrado é muito diferente do impresso.
 - **Páginas sem marcador.** Uma página que só tinha cabeçalho, rodapé ou carimbo pode ficar sem `<!-- page: N -->`. Os números das outras páginas continuam certos.
 
 Em uso jurídico, médico ou financeiro, confira nomes, datas, valores e prazos no PDF, que por padrão fica guardado ao lado do Markdown.
@@ -49,16 +50,16 @@ Cinco papers de acesso aberto (92 páginas), avaliados contra o HTML oficial do 
 
 | Ferramenta | Texto encontrado | Linhas de tabela | Equações | Texto escaneado | Segundos por página |
 |---|---:|---:|---:|---:|---:|
-| **anypdf2md** (backend MinerU) | 99,8% | 98,9% | **100%** | 100% | 1,5 |
-| MinerU puro | 99,8% | 98,9% | **100%** | 100% | 1,6 |
-| Docling | 99,8% | 96,3% | 0% | 97,9% | 0,7 |
-| Marker | 99,4% | 97,8% | 42% | 100% | 0,6 |
-| PyMuPDF4LLM | 99,0% | 93,3% | 0% | 0% | **0,2** |
+| **anypdf2md** (backend MinerU) | 99,6% | 98,9% | **100%** | 100% | 0,8 |
+| MinerU puro | 99,5% | 98,9% | **100%** | 100% | 0,8 |
+| Docling | 99,8% | 96,3% | 0% | 97,9% | 0,5 |
+| Marker | 99,4% | 97,8% | 42% | 100% | 0,4 |
+| PyMuPDF4LLM | 99,0% | 93,3% | 0% | 0% | **0,1** |
 
 - **A precisão da extração vem do MinerU.** O `anypdf2md` acrescenta limpeza, figuras em arquivos, metadados, relatório de qualidade e revisão.
 - **Para texto digital simples, ferramentas mais rápidas bastam.** A diferença aparece em equações e, nos escaneados, para ferramentas sem OCR.
-- **Escaneados são mais lentos com o MinerU.** Os tempos acima são dos papers digitais. O escaneado levou 7,6 segundos por página com o MinerU, 1,7 com o Docling e 0,6 com o Marker.
-- **A contagem de tokens é parecida** (88 mil a 97 mil nos cinco papers) quando se ignoram as imagens. O Markdown padrão do MinerU embute as imagens em base64, o que somaria cerca de 2,4 milhões de tokens. O `anypdf2md` as salva em arquivos.
+- **Escaneados são mais lentos com o MinerU.** Os tempos acima são dos papers digitais. O escaneado levou 3,5 segundos por página com o MinerU, 1,1 com o Docling e 0,5 com o Marker.
+- **A contagem de tokens é parecida** (88 mil a 97 mil nos cinco papers) quando se ignoram as imagens. O Markdown padrão do MinerU embute as imagens em base64, o que somaria cerca de 2,3 milhões de tokens. O `anypdf2md` as salva em arquivos.
 
 É um teste pequeno, feito pelo autor do projeto, com 26 equações e 267 linhas de tabela. O Docling decodifica equações com uma opção que vem desligada. Veja [método, versões e resultados por paper](benchmarks/README.md).
 
@@ -338,9 +339,9 @@ A chave só é enviada por HTTPS (ou para `localhost`), redirecionamentos são r
 
 | Backend | Velocidade medida | Pontos fortes | Quando usar |
 |---|---|---|---|
-| **`mineru`** *(padrão)* | ~1,5 s/página (digital), ~7,6 s/página (escaneado) | Melhor equilíbrio geral: 2 colunas limpas, tabelas complexas em HTML (`rowspan`/`colspan`) corretas, LaTeX (`$$`/`$`) fiel, figuras compostas e OCR excelente em escaneados. | Uso diário em artigos acadêmicos (padrão recomendado). |
-| **`docling`** *(fallback)* | ~0,7 s/página | Muito rápido, ótima leitura de 2 colunas e seções; instalado pelo extra `docling`. *(Fórmulas LaTeX ficam desativadas por padrão por lentidão do `CodeFormula` no `transformers 5.x`.)* | PDFs rápidos sem equações pesadas ou quando o `mineru-kit` não estiver instalado. |
-| **`marker`** *(opcional)* | ~0,6 s/página | Rápido em modo Indra ONNX; oferece modo VLM completo se `llama-server` (`brew install llama.cpp`) estiver instalado. | Alternativa plugável para comparação ou fluxos específicos. |
+| **`mineru`** *(padrão)* | ~0,8 s/página (digital), ~3,5 s/página (escaneado) | Melhor equilíbrio geral: 2 colunas limpas, tabelas complexas em HTML (`rowspan`/`colspan`) corretas, LaTeX (`$$`/`$`) fiel, figuras compostas e OCR excelente em escaneados. | Uso diário em artigos acadêmicos (padrão recomendado). |
+| **`docling`** *(fallback)* | ~0,5 s/página | Muito rápido, ótima leitura de 2 colunas e seções; instalado pelo extra `docling`. *(Fórmulas LaTeX ficam desativadas por padrão por lentidão do `CodeFormula` no `transformers 5.x`.)* | PDFs rápidos sem equações pesadas ou quando o `mineru-kit` não estiver instalado. |
+| **`marker`** *(opcional)* | ~0,4 s/página | Rápido em modo Indra ONNX; oferece modo VLM completo se `llama-server` (`brew install llama.cpp`) estiver instalado. | Alternativa plugável para comparação ou fluxos específicos. |
 
 ---
 
@@ -361,7 +362,7 @@ Para customizar sem editar o repositório, copie um template e aponte `note_temp
 - **`MinerU ... is too old`**: é preciso o MinerU 4.5.2 ou mais novo, porque versões anteriores podem falhar em páginas com carimbos. Rode de novo os dois comandos do item acima: a versão nova usa modelos novos.
 - **`LLM check failed`**: verifique se o servidor está ligado e se `base_url` está correto, incluindo o `/v1`.
 - **`--review` lento em modelos com raciocínio (ex.: Qwen3.5)**: mantenha `reasoning_effort = "none"` em `[llm]` no `config.toml` (padrão já configurado; reduz em >10x a latência por página).
-- **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente e fica mais lento. No nosso teste (Apple M6), levou cerca de 7,6 s por página.
+- **PDF escaneado muito grande**: o MinerU aplica OCR automaticamente e fica mais lento. No nosso teste (Apple M6), levou cerca de 3,5 s por página.
 
 ---
 

@@ -16,6 +16,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - "Wang, Liqiong; Yang, Jinyu" in the author field of a PDF is read as two authors, not four.
 - A table with only one column is no longer reported as an error.
 
+### Changed
+
+- The benchmark was measured again with MinerU 4.5.2.
+
 ## [0.1.0] - 2026-12-25
 
 First public version.

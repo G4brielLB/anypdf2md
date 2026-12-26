@@ -25,6 +25,7 @@ A report without warnings does not prove that the text is complete. Tell the use
 - **Court documents:** the signer, signing date, document number, and court may be missing, because repeated headers and footers are removed. Look for them in the PDF.
 - **Search:** words can be joined (`PAULOMACHADO`) or cut by tags (`<u>dismis</u>sed`). If a search finds nothing, try a shorter part of the word.
 - **Year:** `YEAR_FROM_FILE_DATE` in the report means that the year, also used in the citation key, is only the creation date of the PDF file. Confirm it before citing.
+- **DOI:** it is only checked against the title when the CrossRef lookup works. With `--no-fetch-doi` or a `DOI lookup skipped` warning, confirm it before citing. If the report says that a DOI was not used, compare the title in the warning with the PDF.
 - **Page markers:** a page that had only headers, footers, or stamps may have no marker. The other numbers stay correct.
 
 Always check names, dates, amounts, doses, and deadlines against the PDF in legal, medical, or financial work.

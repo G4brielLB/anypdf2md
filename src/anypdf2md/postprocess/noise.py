@@ -6,7 +6,7 @@ import re
 from collections import Counter
 
 from anypdf2md.domain.models import Document
-from anypdf2md.page_markers import join_page_ranges, split_marked_pages
+from anypdf2md.page_markers import empty_marked_pages, join_page_ranges, split_marked_pages
 
 _WATERMARK_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
@@ -60,7 +60,8 @@ class AcademicNoisePostProcessor:
 
     def process(self, document: Document) -> Document:
         text = self._clean_text(document.markdown)
-        document.markdown = self._strip_running_lines(text)
+        document.markdown, continued = self._strip_running_lines(text)
+        document.continued_pages |= continued
 
         for page in document.pages:
             if page.markdown:
@@ -79,15 +80,17 @@ class AcademicNoisePostProcessor:
         return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
     @staticmethod
-    def _strip_running_lines(markdown: str) -> str:
+    def _strip_running_lines(markdown: str) -> tuple[str, set[int]]:
         """Drop headers, footers, and page numbers, then rejoin the paragraphs they interrupted.
+
+        Also return the pages whose whole text finished a paragraph of the page before.
 
         Only the edges of each page are considered: the same short line in the middle of a page is
         content, such as "(VETADO)" in a law or a number in an exam.
         """
         pages = [page.strip().split("\n\n") for page in split_marked_pages(markdown)]
         if len(pages) < _MIN_REPEATS:
-            return markdown
+            return markdown, set()
 
         edges = [{*_edge_indexes(blocks)} for blocks in pages]
         counts = Counter(
@@ -116,7 +119,8 @@ class AcademicNoisePostProcessor:
             )
             for position, (blocks, indexes) in enumerate(zip(pages, edges, strict=True))
         ]
-        return join_page_ranges(kept)
+        joined = join_page_ranges(kept)
+        return joined, empty_marked_pages(joined) - empty_marked_pages("\n\n".join(kept))
 
 
 def _edge_indexes(blocks: list[str]) -> list[int]:

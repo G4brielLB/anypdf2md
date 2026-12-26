@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from contextlib import nullcontext, redirect_stdout
 from functools import partial
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated
 
@@ -41,6 +42,7 @@ from anypdf2md.services.factory import build_pipeline
 from anypdf2md.services.options import ConversionOptions
 from anypdf2md.services.outcome import ConversionOutcome, OutcomeStatus
 from anypdf2md.ui import run_ui_server
+from anypdf2md.ui.desktop import add_local_tools_to_path
 
 app = typer.Typer(
     name="anypdf2md",
@@ -350,6 +352,43 @@ def ui(
         config_path=config_file,
         open_browser=not no_browser,
     )
+
+
+@app.command()
+def mcp(
+    output: Annotated[
+        str,
+        typer.Option(
+            "--output", "-o", help="Folder of the converted documents. Empty uses the setting."
+        ),
+    ] = "",
+    config_file: Annotated[
+        Path | None,
+        typer.Option("--config", "-c", help="Path to TOML configuration file."),
+    ] = None,
+) -> None:
+    """Run the local MCP server, which an assistant such as Claude Desktop starts by itself."""
+    # Standard output belongs to the protocol, so every message goes to stderr
+    if find_spec("mcp") is None:
+        Console(stderr=True).print(
+            "[red]Error:[/red] the MCP server is not installed. Install it with: "
+            'uv tool install --python 3.12 "anypdf2md\\[mcp]"'
+        )
+        raise typer.Exit(code=1)
+    from anypdf2md.mcp_server.environment import apply_environment, given
+    from anypdf2md.mcp_server.server import create_server
+
+    config_path = config_file.expanduser().absolute() if config_file is not None else None
+
+    def load() -> AppConfig:
+        config = load_config(config_path)
+        apply_environment(config)
+        if output_dir := given(output):
+            config.mcp.output_dir = output_dir
+        return config
+
+    add_local_tools_to_path()
+    create_server(load).run()
 
 
 @config_app.command("show")

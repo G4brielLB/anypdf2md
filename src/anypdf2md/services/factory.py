@@ -57,8 +57,13 @@ def build_pipeline(
     config: AppConfig,
     *,
     on_progress: Callable[[str], None] | None = None,
+    keep_every_pdf: bool = False,
+    before_write: Callable[[], None] | None = None,
 ) -> ConversionPipeline:
-    """Assemble a fully wired ConversionPipeline from AppConfig."""
+    """Assemble a fully wired ConversionPipeline from AppConfig.
+
+    With `keep_every_pdf`, two versions of a paper never replace each other.
+    """
     if config.llm.enabled:
         # Fail before a long conversion, not after it
         OpenAICompatibleClient(config.llm).validate_config()
@@ -74,7 +79,7 @@ def build_pipeline(
     return ConversionPipeline(
         backend=backend,
         citekey_generator=_citekey_generator(config),
-        citekey_resolver=_citekey_resolver(config),
+        citekey_resolver=_citekey_resolver(config, keep_every_pdf=keep_every_pdf),
         note_renderer=JinjaNoteRenderer(
             note_config=config.note,
             paths_config=config.paths,
@@ -99,6 +104,7 @@ def build_pipeline(
         ),
         html_renderer=JinjaHtmlRenderer(config.paths),
         on_notice=on_progress,
+        before_write=before_write,
         default_output_root=config.paths.resolve_output_root(
             reading_mode=(mode == NoteMode.READING)
         ),
@@ -115,9 +121,9 @@ def _citekey_generator(config: AppConfig) -> CitekeyGenerator:
     return FilenameKeyGenerator()
 
 
-def _citekey_resolver(config: AppConfig) -> CitekeyResolver:
+def _citekey_resolver(config: AppConfig, *, keep_every_pdf: bool) -> CitekeyResolver:
     if _is_paper(config):
-        return FilesystemCitekeyResolver()
+        return FilesystemCitekeyResolver(match_bibliography=not keep_every_pdf)
     return FilesystemCitekeyResolver(match_bibliography=False, separator="-")
 
 

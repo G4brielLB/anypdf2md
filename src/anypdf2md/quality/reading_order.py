@@ -43,6 +43,7 @@ class ReadingOrderChecker:
             if (
                 document.page_count > 1
                 and page.char_count < 80
+                and page.page_number not in document.continued_pages
                 and not is_blank_page(document.source_pdf, page.page_number)
             ):
                 page.confidence = min(page.confidence, 0.3)

@@ -171,6 +171,50 @@ class UiConfig(BaseModel):
     max_upload_mb: int = Field(default=1024, gt=0)
 
 
+class McpConfig(BaseModel):
+    """Local MCP server, used by assistants such as Claude Desktop."""
+
+    # Empty means paths.default_output_dir, or default_folder when that is empty too
+    output_dir: str = ""
+    default_folder: str = "~/anypdf2md"
+    document_type: DocumentType = DocumentType.GENERAL
+    max_result_chars: int = Field(default=30_000, ge=2_000)
+    max_search_results: int = Field(default=20, ge=1)
+    max_list_items: int = Field(default=100, ge=1)
+    max_image_side: int = Field(default=1600, ge=200)
+    max_image_kb: int = Field(default=500, ge=50)
+    image_timeout_seconds: float = Field(default=45.0, gt=0)
+    max_queued: int = Field(default=20, ge=1)
+    allow_network_paths: bool = False
+
+    def resolve_output_dir(self, paths: PathsConfig) -> Path:
+        """Never the current folder: a desktop app starts the server in a system folder."""
+        chosen = self.output_dir.strip() or paths.default_output_dir.strip()
+        return _full_path(chosen or self.default_folder, "The output folder of the MCP server")
+
+
+class SetupConfig(BaseModel):
+    """Installation of MinerU by the MCP server, which only starts when the user agrees."""
+
+    # Outside AppData, which Windows can redirect for applications of its store
+    folder: str = "~/.anypdf2md"
+    mineru_package: str = "mineru==4.5.5"
+    model_source: Literal["huggingface", "modelscope", "auto"] = "huggingface"
+    # Empty uses the uv that is installed with the `mcp` extra
+    uv_cmd: str = ""
+    step_timeout_minutes: int = Field(default=120, ge=1)
+
+    def resolve_folder(self) -> Path:
+        return _full_path(self.folder, "setup.folder")
+
+
+def _full_path(value: str, name: str) -> Path:
+    path = Path(value.strip()).expanduser()
+    if not path.is_absolute():
+        raise ValueError(f"{name} must be a full path, not {value!r}")
+    return path
+
+
 class AppConfig(BaseModel):
     """Root application configuration."""
 
@@ -183,6 +227,8 @@ class AppConfig(BaseModel):
     plugins: PluginsConfig = Field(default_factory=PluginsConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
     ui: UiConfig = Field(default_factory=UiConfig)
+    mcp: McpConfig = Field(default_factory=McpConfig)
+    setup: SetupConfig = Field(default_factory=SetupConfig)
 
 
 _LOCAL_CONFIG_NAMES = ("config.local.toml", "config.toml")

@@ -4,6 +4,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+### Added
+
+- Local MCP server (`anypdf2md mcp`, with the `mcp` extra), so an assistant such as Claude Desktop can convert long PDFs and read them by page, section, or search, with the warnings of each page.
+- The MCP server can install MinerU and its models in a separate folder, after the user agrees to the download, and conversions with MinerU or Docling never download anything there.
+- Bundle for Claude Desktop (`.mcpb`), which installs the MCP server without a terminal, and a guide for it in English and Portuguese.
+- `meta.json` records the warnings by page, the settings that can change the text, and the version used.
+
+### Fixed
+
+- A conversion that fails while saving no longer leaves incomplete files in place of the earlier result.
+- A PDF that is replaced during its conversion is reported as an error, instead of being saved with the text of the old one.
+- A line of the PDF that looks like a page marker no longer changes the page numbers, and is reported.
+- A page whose whole text continues a paragraph of the page before is no longer reported as a page with little text.
+- On Windows, long folder names are shortened when the path would pass the limit of 259 characters.
+
 ## [0.1.1] - 2026-12-26
 
 ### Fixed

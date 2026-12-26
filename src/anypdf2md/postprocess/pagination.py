@@ -8,12 +8,14 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Document, Page
-from anypdf2md.page_markers import insert_page_markers, split_page_markers
+from anypdf2md.page_markers import false_marker_pages, insert_page_markers, split_page_markers
 from anypdf2md.text_patterns import MATH_RE
 
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]{3,}")
 _TABLE_HINT_RE = re.compile(r"<table\b|^\|[-:\s|]+\|$", re.IGNORECASE | re.MULTILINE)
 _FIGURE_HINT_RE = re.compile(r"!\[[^\]]*\]\(figures/[^)]+\)")
+_SAMPLE_WORDS = 4
+_MIN_SAMPLES = 2
 
 
 class PageAlignmentPostProcessor:
@@ -35,8 +37,15 @@ class PageAlignmentPostProcessor:
         pdf_page_texts = self._read_pdf_page_texts(document.source_pdf)
         page_count = len(pdf_page_texts) if pdf_page_texts else max(document.page_count, 1)
 
-        clean, exact_pages, page_starts = split_page_markers(document.markdown)
+        known_count = len(pdf_page_texts) or None
+        document.warnings += [
+            f"Page {number}: the PDF prints a line that looks like a page marker, so page numbers "
+            "near it can be wrong."
+            for number in false_marker_pages(document.markdown, known_count)
+        ]
+        clean, exact_pages, page_starts = split_page_markers(document.markdown, known_count)
         if exact_pages:
+            document.continued_pages |= _continued_pages(exact_pages, pdf_page_texts)
             document.markdown = clean
             document.page_starts = page_starts
             document.pages = [
@@ -178,6 +187,26 @@ class PageAlignmentPostProcessor:
         for tbl in document.tables:
             probe = (tbl.html or tbl.markdown).strip()[:120]
             tbl.page_number = _locate(probe, fallback=tbl.page_number)
+
+
+def _continued_pages(pages: dict[int, str], pdf_page_texts: list[str]) -> set[int]:
+    """Find pages whose text the converter joined to a paragraph of the page before."""
+    continued: set[int] = set()
+    previous = ""
+    for number, raw_text in enumerate(pdf_page_texts, start=1):
+        if number in pages:
+            previous = " ".join(_WORD_RE.findall(pages[number].lower()))
+            continue
+        words = _WORD_RE.findall(raw_text.lower())
+        samples = [
+            " ".join(words[start : start + _SAMPLE_WORDS])
+            for start in range(0, len(words) - _SAMPLE_WORDS + 1, _SAMPLE_WORDS)
+        ]
+        found = sum(sample in previous for sample in samples)
+        # Headers, footers, and divided words are different
+        if len(samples) >= _MIN_SAMPLES and found * 2 >= len(samples):
+            continued.add(number)
+    return continued
 
 
 class PageMarkerPostProcessor:

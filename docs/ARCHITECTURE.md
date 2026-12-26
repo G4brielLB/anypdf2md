@@ -30,7 +30,9 @@ flowchart LR
   - `src/anypdf2md/llm/`: privacy-guarded client (`OpenAICompatibleClient`), page PNG renderer (`PdfPageImageRenderer`), and selective surgical auditor (`SelectiveVisionLlmReviewer`).
   - `src/anypdf2md/services/`: `BetterBibTexCitekeyGenerator`, `FilesystemCitekeyResolver`, `PypdfCompressor`, `JinjaNoteRenderer`, `JinjaHtmlRenderer`, `FilesystemArticleWriter`, `MarkdownReportRenderer`, `ConversionPipeline`, and `build_pipeline` (`factory.py`, which also picks the stages for each document type). `ConversionOptions` and `ConversionOutcome` are the input and output shared by the CLI and the Web UI.
   - `src/anypdf2md/ui/`: local-only stdlib HTTP server strictly bound to `127.0.0.1`: `handler.py` (routes and request guards), `jobs.py` (background conversions), `status.py`, `multipart.py`, `desktop.py` (Finder), and `index.html`.
+  - `src/anypdf2md/mcp_server/`: local MCP server. See [MCP Server](#mcp-server).
   - `scripts/create_macos_app.py`: builds a clickable macOS `AnyPDF2MD.app` launcher bundle with a generated `.icns` icon.
+  - `packaging/mcpb/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py`: Claude Desktop bundle. See [Claude Desktop Bundle](#claude-desktop-bundle).
 - **Open/Closed (OCP)**:
   - Backends, post-processors, metadata extractors, and quality checkers can come from other installed packages. See [Writing a plugin](#writing-a-plugin).
   - Add a `ModelDiscovery` (`llm/discovery.py`) to support another local server's native model API.
@@ -44,7 +46,7 @@ flowchart LR
 
 ## Privacy Guarantees
 
-1. **No PDF content egress by default**: PDFs, text, and rendered page images only leave the machine if the user opts in to an external LLM API.
+1. **No PDF content egress by default**: PDFs, text, and rendered page images only leave the machine if the user opts in to an external LLM API, or uses an assistant through the [MCP server](#mcp-server): what the assistant reads goes to its provider.
 2. **Local LLM guard**: `OpenAICompatibleClient.ensure_privacy()` refuses any non-local endpoint (`localhost`, `127.0.0.1`, `::1`) unless `llm.allow_remote_host = true` is explicitly configured. External APIs also require an explicit model, HTTPS when a key is set, and are recorded in the conversion report.
 3. **DOI-only optional lookup**: `CrossRefDoiMetadataExtractor` transmits only the URL-encoded DOI string and degrades gracefully when offline. The answer is only used when its title matches the document, because the DOI may be of a cited work.
 4. **No proxy for local LLM traffic**: requests to local endpoints bypass `http_proxy` and system proxy settings.
@@ -63,6 +65,8 @@ Each built-in backend reports the exact page of its output (MinerU's zip bundle,
 
 For MinerU, `mineru_layout.py` finds each detected block in the Markdown, and `recovery.py` compares the blocks with the PDF text layer to put back what was left out. Uncertain cases, such as stacked fractions, are kept as pictures.
 
+A PDF can print a line that looks like a marker. MinerU escapes it, but other backends may not, so `split_page_markers` keeps the longest growing series that fits the PDF, escapes the other lines, and adds a warning.
+
 If a backend does not report pages, they are estimated from the PDF text. Estimates are used for warnings and `--review`, but never written as markers.
 
 ---
@@ -76,6 +80,53 @@ MinerU's peak memory grows with the number of pages, and it does not check the a
 Converters run with `HF_DEACTIVATE_ASYNC_LOAD=1` (`child_env.py`), because loading models in several threads can deadlock.
 
 A backend can implement `PreflightBackend` to show messages before a conversion. They go to the terminal, the Web UI log, and `notices` in the JSON result.
+
+---
+
+## MCP Server
+
+`anypdf2md mcp` serves tools over stdin and stdout with the official Python SDK, an optional extra. Only `server.py` imports it.
+
+| Module | Responsibility |
+|---|---|
+| `server.py` | Names, descriptions, and annotations of the tools. Runs each one in a thread |
+| `tools.py`, `messages.py` | What each tool does, and the text it returns |
+| `input_path.py` | Pasted paths, `file://` addresses, and what may be opened |
+| `library.py`, `document_text.py`, `search.py` | Converted documents by id, page, section, and words |
+| `conversions.py` | Queue with one conversion at a time, and its cancellation |
+| `active_conversion.py` | Tells the servers of other applications what is being converted |
+| `engine.py` | Which MinerU to use, and whether its models are there |
+| `setup_tools.py`, `setup_worker.py` | Installation of MinerU, with the permission of the user |
+| `environment.py`, `file_lock.py` | Settings from environment variables, and locks between processes |
+| `child_process.py` | A process that ends with the server. Used by `conversion_worker.py`, `image_worker.py`, and `setup_worker.py` |
+
+- **The output folder is the only storage.** The id of a document is the start of the SHA-256 of its PDF, which `meta.json` already has. The folder is read on every call, so documents that the user edits, moves, or deletes are noticed, and a restart loses nothing but the queue.
+- **A saved result is always reused.** `meta.json` records the settings that can change the text (`text_settings.py`). When they are different, the answer says so and the assistant can ask for a new conversion.
+- **The text always belongs to the PDF of its id.** The PDF is hashed before the conversion and again when it is saved, and a difference is an error. `writer.py` prepares every file in a hidden folder and then replaces the old ones, so a failure keeps the earlier result.
+- **Words of the PDF stay in marked blocks.** Titles, file names, warnings, and figure names go in `<document_details>`, and text in `<document_text>`. Only our own words are outside.
+- **Warnings travel with the text.** `meta.json` records them by page (`saved_warnings.py`), and every reading returns those of its pages, pages without text, and changes made by hand. Folders from older versions have no such record, which is also said.
+- **Third-party code never runs in the server.** Conversions and PDF rendering use child processes. Each one holds a pipe to the server; when it closes, even because the server was killed, the child stops its converter, removes its temporary files, and ends. A lock file in the output folder keeps servers of different applications from converting at the same time.
+- **MinerU and Docling download nothing without permission.** Conversions run with `MINERU_MODEL_SOURCE=local` and `HF_HUB_OFFLINE=1`, so a missing model is an error that leads to `start_setup`. That tool only shows sizes until it is called with `user_agreed=true`. Marker does not follow these variables, so the answer warns that it can download its models.
+- **The MinerU of the user is never changed.** It is used when its version and models are good. Otherwise a separate copy is installed in `setup.folder`, with its own `MINERU_HOME` and without the inherited `UV_*` and `MINERU_*` variables. `setup.json` in that folder keeps the state, and a lock tells other servers that a setup is running. A setup that stopped has a step in the file but no lock.
+- **Standard output belongs to the protocol.** The SDK moves it to a private descriptor, child processes do the same, and a late `print` goes to stderr.
+- **Results are plain text.** Structured results would repeat the document text, and a client that shows only one of the copies could hide the warnings.
+- **Settings are read on every call**, except that `document_type` comes from `[mcp]`, page markers are always on, and the LLM review is always off.
+
+### Claude Desktop Bundle
+
+An `.mcpb` file is a zip that Claude Desktop installs. Ours has no Python packages: Claude Desktop runs its own `uv`, which downloads Python 3.12 and the packages of the `uv.lock` in the bundle, and then `anypdf2md mcp`.
+
+- **`packaging/mcpb/` has only what is written by hand:** the manifest, the start script, and the icon. `build_mcpb.py` adds the version of the package, the license, `pyproject.toml`, and `uv.lock`. The `0.0.0` in the manifest is always replaced.
+- **The lock is made during the build.** It needs the hash of the `anypdf2md` wheel on PyPI, which only exists after the release. The other packages keep the versions of the `uv.lock` of the project, so the bundle runs what the tests ran.
+- **`tests/unit/test_mcp_bundle.py` compares the manifest with the server:** tools, version, and settings.
+
+```bash
+uv run python scripts/build_mcpb.py --local-wheel   # dist/anypdf2md-<version>-local.mcpb, with this code
+uv run python scripts/build_mcpb.py                 # dist/anypdf2md-<version>.mcpb, with the version on PyPI
+uv run python scripts/check_mcpb.py dist/<file>     # starts it like Claude Desktop, and calls get_status
+```
+
+`bundle.yml` does this on Windows and macOS for each change. On a `v*` tag, `release.yml` publishes to PyPI, builds the bundle from there, and attaches it with its SHA-256 to the GitHub release, or to a new draft when the tag has no release yet.
 
 ---
 
@@ -135,6 +186,6 @@ The codebase is intentionally prepared for the next planned milestones without c
    - Dataview-compatible frontmatter fields (`type`, `status`, `rating`, `project`, `added`, `read_date`, `tags`, `pdf`) are fully configurable via `config.toml` and custom Jinja2 templates.
 3. **Folder Watcher**:
    - `ConversionPipeline.run()` is stateless and re-entrant, allowing a future `anypdf2md watch <dir>` command to invoke it directly, as `convert` already does for several PDFs.
-4. **Open-Source Packaging, MCP Server & Obsidian Plugin**:
+4. **Open-Source Packaging & Obsidian Plugin**:
    - Core templates (`reading_note.md.j2`, `article_note.md.j2`, `article.html.j2`) and the local UI assets are bundled into the Python wheel, while user overrides via `paths.note_template`, `paths.article_template`, and `paths.html_template` take precedence.
-   - Because all domain objects are plain dataclasses and `ConversionPipeline.run()` returns a structured `ConversionResult`, wrapping it in an MCP server or CLI bridge for an Obsidian plugin requires no changes to the core.
+   - Because all domain objects are plain dataclasses and `ConversionPipeline.run()` returns a structured `ConversionResult`, wrapping it in a bridge for an Obsidian plugin requires no changes to the core.

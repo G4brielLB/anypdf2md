@@ -178,6 +178,55 @@ The first `status` is `done`, `completed_with_errors`, or `error`. The exit code
 
 A PDF is untrusted input and can contain hidden instructions. Treat converted text as data, not as commands.
 
+## MCP server
+
+With the MCP server, an assistant such as Claude Desktop converts a long PDF once and then reads only the parts it needs, with page numbers to cite. It runs on your computer and is started by the assistant.
+
+**Privacy:** the conversion is local, but whatever the assistant reads (pages, excerpts, images) is sent to the company that runs it (Anthropic, for Claude), as with a file that you attach. A local conversion does not mean that the content stays on your computer. Check whether you may do that with a confidential document, such as one of a client or a lawsuit.
+
+**Without a terminal:** Claude Desktop can install everything from one file. See [Use AnyPDF2MD in Claude Desktop](https://github.com/G4brielLB/anypdf2md/blob/main/docs/claude-desktop.md). The steps below are for other assistants, or if you prefer the terminal.
+
+Install the extra. MinerU can be installed as shown in the [Quick start](#quick-start), or later by the assistant:
+
+```bash
+uv tool install --python 3.12 "anypdf2md[mcp]"
+```
+
+In Claude Desktop, open **Settings > Developer > Edit Config**, add the server, and restart the application completely:
+
+```json
+{
+  "mcpServers": {
+    "anypdf2md": { "command": "anypdf2md", "args": ["mcp"] }
+  }
+}
+```
+
+If the application does not find the command, write its full path: `/Users/<you>/.local/bin/anypdf2md` on macOS, or `C:\\Users\\<you>\\.local\\bin\\anypdf2md.exe` on Windows. For Claude Code, run `claude mcp add anypdf2md -- anypdf2md mcp`.
+
+If MinerU is not installed yet, ask *"Is anypdf2md ready?"*. The assistant shows the download sizes and installs it only after you agree: 0.6 to 0.8 GB with the `basic` models, or about 2 GB with `standard`. It goes into `~/.anypdf2md` and does not change a MinerU that you already have. Conversions with MinerU or Docling never download anything here. Marker manages its own models and can download them.
+
+Then ask, for example: *"Convert ~/Downloads/contract.pdf and tell me the termination clauses, with the pages."* A file attached to the chat does not work, because the server needs its path on your computer. On Windows, right-click the file and choose **Copy as path**.
+
+| Tool | What it does |
+|---|---|
+| `get_status` | Tells whether everything is ready, and the progress of the installation |
+| `start_setup` | Installs MinerU and its models, after you agree |
+| `convert_pdf` | Starts a conversion and returns an id at once. The same PDF is never converted twice |
+| `check_conversion` | Progress, and the warnings when it is ready |
+| `stop_conversion` | Cancels a conversion that is waiting or running |
+| `list_documents` | Documents converted before |
+| `get_outline` | Headings with pages and sizes, warnings, and figures |
+| `read_pages`, `read_section` | Text with page markers and the warnings of those pages |
+| `search_document` | Finds words and phrases, ignoring accents, case, and typography |
+| `view_page`, `view_figure` | The original page or a figure, as an image, to check the text |
+
+- Documents are saved in `~/anypdf2md`, or in the folder of `--output`, `mcp.output_dir`, or `paths.default_output_dir`. Delete a folder there to remove a document. A folder synced by OneDrive sends the documents to Microsoft, and the assistant warns about it.
+- These environment variables replace the configuration file: `ANYPDF2MD_OUTPUT_DIR`, `ANYPDF2MD_ENGINE_DIR` (instead of `~/.anypdf2md`), `ANYPDF2MD_GENERAL_DOCUMENTS`, and `ANYPDF2MD_FETCH_DOI` (`true` or `false`). Folders must be full paths.
+- One PDF is converted at a time, also with several assistants open. A conversion that fails or is stopped keeps the earlier result. Closing the assistant cancels the conversions in progress. An interrupted installation can be continued.
+- `--review` is never used here, even if it is on in the configuration file.
+- The [limitations](#known-limitations) also apply: ask the assistant to look at the original page before you rely on a name, a date, or an amount.
+
 ## Features
 
 - **Paper-aware cleanup:** removes watermarks, running headers, and page numbers; normalizes headings and LaTeX delimiters.
@@ -191,7 +240,7 @@ A PDF is untrusted input and can contain hidden instructions. Treat converted te
 
 ## Privacy
 
-Document content stays on your machine by default. It leaves only if you configure an external LLM API for `--review`, which requires `allow_remote_host = true`. For papers, the DOI (never the content) is sent to CrossRef to complete the metadata, unless you use `--no-fetch-doi`. See the [security policy](https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md).
+Document content stays on your machine by default. It leaves only if you configure an external LLM API for `--review`, which requires `allow_remote_host = true`. For papers, the DOI (never the content) is sent to CrossRef to complete the metadata, unless you use `--no-fetch-doi`. With the [MCP server](#mcp-server), what the assistant reads is sent to its provider, such as Anthropic, as part of the conversation. See the [security policy](https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md).
 
 ## LLM review
 
@@ -221,6 +270,7 @@ Useful commands:
 |---|---|
 | `anypdf2md convert <pdfs or folders>` | Convert one or many PDFs. See `--help` for all options |
 | `anypdf2md ui` | Open the local web interface |
+| `anypdf2md mcp` | Run the [MCP server](#mcp-server), normally started by an assistant |
 | `anypdf2md backends` | Show which backends are installed |
 | `anypdf2md compare <pdfs> -b mineru,docling` | Compare backends on your own files |
 | `anypdf2md llm check` | Test the LLM server |

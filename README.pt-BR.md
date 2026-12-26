@@ -63,7 +63,7 @@ Cinco papers de acesso aberto (92 páginas), avaliados contra o HTML oficial do 
 
 É um teste pequeno, feito pelo autor do projeto, com 26 equações e 267 linhas de tabela. O Docling decodifica equações com uma opção que vem desligada. Veja [método, versões e resultados por paper](benchmarks/README.md).
 
-> **Privacidade por padrão**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina, a menos que você autorize explicitamente uma API externa para o `--review`.
+> **Privacidade por padrão**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina, a menos que você autorize explicitamente uma API externa para o `--review` ou use o [servidor MCP](#servidor-mcp): o que o assistente lê é enviado à empresa que o opera, como a Anthropic.
 > - A conversão (layout, 2 colunas, tabelas, equações LaTeX, figuras e OCR) roda na sua máquina. A internet é usada para baixar os modelos na primeira vez e, em artigos, para consultar o DOI (veja abaixo).
 > - A revisão opcional com visão (`--review`) usa um servidor local (LM Studio, Ollama ou compatível com OpenAI). O código bloqueia hosts remotos por padrão; só com `allow_remote_host = true` as páginas sinalizadas podem ir para uma API externa, com aviso no relatório.
 > - A consulta por DOI (CrossRef), ligada por padrão em artigos e desligada com `--no-fetch-doi`, envia **apenas** o identificador DOI e é 100% *fail-safe* (nunca interrompe a conversão se offline ou indisponível).
@@ -116,6 +116,57 @@ Para documentos que não são artigos, use `--type general`. A pasta recebe o no
 ```bash
 anypdf2md convert relatorio.pdf --type general
 ```
+
+---
+
+## Servidor MCP
+
+Com o servidor MCP, um assistente como o Claude Desktop converte um PDF longo uma única vez e depois lê só as partes necessárias, com o número das páginas para citar. Ele roda no seu computador e é iniciado pelo próprio assistente.
+
+**Privacidade:** a conversão é local, mas tudo o que o assistente lê (páginas, trechos, imagens) é enviado à empresa que o opera (a Anthropic, no caso do Claude), como acontece com um arquivo anexado na conversa. Conversão local não quer dizer que o conteúdo fica no seu computador. Verifique se você pode fazer isso com um documento sigiloso, como o de um cliente ou de um processo.
+
+**Sem usar o terminal:** o Claude Desktop pode instalar tudo a partir de um único arquivo. Veja [Como usar o AnyPDF2MD no Claude Desktop](https://github.com/G4brielLB/anypdf2md/blob/main/docs/claude-desktop.pt-BR.md). Os passos abaixo são para outros assistentes, ou para quem prefere o terminal.
+
+Instale o extra. O MinerU pode ser instalado como mostrado em [Requisitos e Instalação](#requisitos-e-instalação), ou depois, pelo próprio assistente:
+
+```bash
+uv tool install --python 3.12 "anypdf2md[mcp]"
+```
+
+No Claude Desktop, abra **Configurações > Desenvolvedor > Editar configuração**, adicione o servidor e feche e abra o aplicativo por completo:
+
+```json
+{
+  "mcpServers": {
+    "anypdf2md": { "command": "anypdf2md", "args": ["mcp"] }
+  }
+}
+```
+
+Se o aplicativo não encontrar o comando, escreva o caminho completo: `/Users/<voce>/.local/bin/anypdf2md` no macOS, ou `C:\\Users\\<voce>\\.local\\bin\\anypdf2md.exe` no Windows. No Claude Code, rode `claude mcp add anypdf2md -- anypdf2md mcp`.
+
+Se o MinerU ainda não estiver instalado, pergunte *"O anypdf2md está pronto?"*. O assistente mostra o tamanho dos downloads e só instala depois que você concordar: de 0,6 a 0,8 GB com os modelos `basic`, ou cerca de 2 GB com os `standard`. Tudo fica em `~/.anypdf2md`, sem alterar um MinerU que você já tenha. As conversões com MinerU ou Docling nunca baixam nada aqui. O Marker cuida dos próprios modelos e pode baixá-los.
+
+Depois é só pedir, por exemplo: *"Converta ~/Downloads/contrato.pdf e me diga as cláusulas de rescisão, com as páginas."* Um arquivo anexado na conversa não funciona, porque o servidor precisa do caminho dele no computador. No Windows, clique com o botão direito no arquivo e escolha **Copiar como caminho**.
+
+| Ferramenta | O que faz |
+|---|---|
+| `get_status` | Diz se está tudo pronto, e o andamento da instalação |
+| `start_setup` | Instala o MinerU e os modelos, depois que você concordar |
+| `convert_pdf` | Inicia a conversão e devolve um id na hora. O mesmo PDF nunca é convertido duas vezes |
+| `check_conversion` | Andamento, e os avisos quando fica pronto |
+| `stop_conversion` | Cancela uma conversão em espera ou em andamento |
+| `list_documents` | Documentos já convertidos |
+| `get_outline` | Títulos com páginas e tamanhos, avisos e figuras |
+| `read_pages`, `read_section` | Texto com marcadores de página e os avisos dessas páginas |
+| `search_document` | Busca palavras e frases, sem diferenciar acentos, maiúsculas e tipografia |
+| `view_page`, `view_figure` | A página original ou uma figura, como imagem, para conferir o texto |
+
+- Os documentos ficam em `~/anypdf2md`, ou na pasta de `--output`, `mcp.output_dir` ou `paths.default_output_dir`. Para remover um documento, apague a pasta dele. Uma pasta sincronizada pelo OneDrive envia os documentos para a Microsoft, e o assistente avisa sobre isso.
+- Estas variáveis de ambiente substituem o arquivo de configuração: `ANYPDF2MD_OUTPUT_DIR`, `ANYPDF2MD_ENGINE_DIR` (no lugar de `~/.anypdf2md`), `ANYPDF2MD_GENERAL_DOCUMENTS` e `ANYPDF2MD_FETCH_DOI` (`true` ou `false`). As pastas precisam ser caminhos completos.
+- Um PDF é convertido por vez, mesmo com vários assistentes abertos. Uma conversão que falha ou é cancelada mantém o resultado anterior. Fechar o assistente cancela as conversões em andamento. Uma instalação interrompida pode ser continuada.
+- O `--review` nunca é usado aqui, mesmo que esteja ligado no arquivo de configuração.
+- As [limitações](#limitações-conhecidas) também valem: peça ao assistente para olhar a página original antes de confiar em um nome, uma data ou um valor.
 
 ---
 
@@ -380,6 +431,7 @@ src/anypdf2md/
 ├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
 ├── llm/           # Cliente compatível com OpenAI, detecção de modelos, renderizador PNG e revisor cirúrgico (--review)
 ├── services/      # Serviços SRP (Citekey, PypdfCompressor, Renderers, Writer, Pipeline, Factory)
+├── mcp_server/    # Servidor MCP local para assistentes (extra opcional `mcp`)
 ├── ui/            # Web UI local em 127.0.0.1 com drag-and-drop (stdlib puro, zero dependências extras)
 └── cli/           # CLI Typer + Rich
 ```
@@ -400,6 +452,6 @@ uv build
 - **Integração com Zotero**: importar destaques (incluindo cores) e comentários via API local / Better BibTeX no bloco `<!-- anypdf2md:zotero:start/end -->`, ligando cada destaque ao trecho no Markdown pelo `citekey`.
 - **Sync avançado com Obsidian Leituras / Dataview**: atualização incremental de campos de status, datas e projetos sem tocar em anotações manuais.
 - **Automação**: pasta monitorada (`anypdf2md watch`).
-- **Ecossistema**: servidor MCP e plugin dedicado para Obsidian.
+- **Ecossistema**: plugin dedicado para Obsidian.
 
 Para contribuir, veja [CONTRIBUTING.md](CONTRIBUTING.md); para relatar vulnerabilidades, [SECURITY.md](SECURITY.md). Agentes de IA seguem o [AGENTS.md](AGENTS.md). Licenciado sob [GNU AGPL-3.0](LICENSE).

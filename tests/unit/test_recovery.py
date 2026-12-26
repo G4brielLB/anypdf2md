@@ -8,6 +8,7 @@ import pytest
 
 from anypdf2md.backends.mineru_layout import Block, locate_blocks
 from anypdf2md.backends.recovery import MissingContentRecovery
+from anypdf2md.backends.text_layer import TextLayers
 
 _WIDTH, _HEIGHT = 600, 800
 Text = tuple[float, float, str]
@@ -219,3 +220,32 @@ def test_line_already_written_in_one_place_does_not_return_twice(tmp_path: Path)
 
     assert result.count("LIBERAL") == 1
     assert not warnings
+
+
+def test_page_size_inherited_from_the_document_is_used(tmp_path: Path) -> None:
+    pdf = _pdf(tmp_path / "x.pdf", [[(50, 300, _QUESTION)]])
+    box = f" /MediaBox [0 0 {_WIDTH} {_HEIGHT}]"
+    data = pdf.read_text("latin-1").replace(box, " " * len(box))
+    data = data.replace("<< /Type /Pages", f"<<{box} /Type /Pages")
+    pdf.write_text(data, "latin-1")
+    layers = TextLayers(pdf)
+    line = layers.lines[1][0]
+    assert line.box[3] == pytest.approx(300 / _HEIGHT, abs=0.01)
+
+
+@pytest.mark.parametrize("trust", [True, False])
+def test_similar_titles_at_the_top_of_two_pages_are_not_copies(tmp_path: Path, trust: bool) -> None:
+    titles = ["CLAUSE EIGHT - DUTIES OF THE CONTRACTOR", "CLAUSE NINE - DUTIES OF THE CONTRACTED"]
+    texts = ["The first page has its own text.", "The second page has another one."]
+    pages: list[list[Text]] = [[(50, 40, "Cover of it")]]
+    pages += [[(50, 300, text)] for text in texts]
+    pdf = _pdf(tmp_path / "x.pdf", pages)
+    blocks = [Block(1, "text", (0.0, 0.0, 1.0, 0.2), ("Cover of it",))]
+    for page, (title, text) in enumerate(zip(titles, texts, strict=True), 2):
+        blocks.append(Block(page, "header", (0.1, 0.02, 0.9, 0.05), (title,)))
+        blocks.append(Block(page, "text", (0.0, 0.3, 1.0, 1.0), (text,)))
+    markdown = "\n\n".join(["Cover of it", *texts])
+    locate_blocks(markdown, blocks)
+    recovery = MissingContentRecovery(markdown, blocks, tmp_path)
+    result = recovery.run(pdf, [1, 2, 3], trust_text_layer=trust, running_text=True)
+    assert all((title in result) == trust for title in titles)

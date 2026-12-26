@@ -50,11 +50,13 @@ min_figure_width = 80
 min_figure_height = 80
 # External CLI executables for isolated MinerU / Marker backends (installed via `uv tool install`)
 mineru_cmd = "mineru-kit"
-# Optional MinerU parse tier: "" (auto) | "flash" | "basic" | "standard" | "advanced"
+# MinerU parse tier: "flash" | "basic" | "standard" | "advanced", or "" for "standard" with a GPU
+# and "basic" without one. "standard" is better at formulas and poor scans, but slow on a CPU.
 mineru_tier = ""
-# Read plain text pages of digital PDFs with the "flash" tier, which needs no AI models, and only
-# the other pages (tables, formulas, figures, scans) with the tier above
-mineru_fast_plain_pages = true
+# Read plain text pages of digital PDFs with the "flash" tier, which rarely loads AI models, and
+# only the other pages (tables, formulas, figures, scans) with the tier above: "on" | "off" |
+# "auto" (only without a GPU, or when the PDF does not fit in the memory at once)
+mineru_fast_plain_pages = "auto"
 marker_cmd = "marker_single"
 # Marker conversion mode: "auto" | "fast" | "balanced" | "accurate"
 marker_mode = "balanced"

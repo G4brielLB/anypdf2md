@@ -43,6 +43,12 @@ def _supported_mineru_version(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _computer_with_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests must not depend on the graphics card of the computer that runs them."""
+    monkeypatch.setattr("anypdf2md.backends.mineru.has_usable_gpu", lambda _executable: True)
+
+
 @pytest.fixture
 def needs_symlinks(tmp_path: Path) -> None:
     """Windows only creates links with administrator rights or in developer mode."""

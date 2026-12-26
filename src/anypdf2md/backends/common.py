@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pypdfium2 as pdfium
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Figure, Metadata, Page, Section, Table
@@ -171,17 +172,16 @@ def extract_basic_metadata(
     markdown: str,
     sections: list[Section],
 ) -> tuple[Metadata, int]:
-    """Read embedded PDF metadata and page count using pypdf, combined with Markdown hints."""
+    """Read embedded PDF metadata and page count, combined with Markdown hints."""
     pdf_title = ""
     authors: list[str] = []
     keywords: list[str] = []
     year: int | None = None
     year_is_guess = False
-    page_count = 1
+    page_count = count_pages(pdf_path)
 
     try:
         reader = PdfReader(str(pdf_path))
-        page_count = max(len(reader.pages), 1)
         raw_meta: Any = reader.metadata or {}
         pdf_title = str(raw_meta.get("/Title") or "").strip()
         raw_author = str(raw_meta.get("/Author") or "").strip()
@@ -216,10 +216,15 @@ def extract_basic_metadata(
 
 
 def count_pages(pdf_path: Path) -> int:
-    """Return the number of pages, or 1 when pypdf cannot read the file."""
+    """Return the number of pages, or 1 when the file cannot be read.
+
+    Everything that chooses pages must count with the same library: pypdf cannot open some
+    encrypted PDFs that the converters read.
+    """
     try:
-        return max(len(PdfReader(str(pdf_path)).pages), 1)
-    except Exception:
+        with pdfium.PdfDocument(pdf_path) as pdf:
+            return max(len(pdf), 1)
+    except (OSError, pdfium.PdfiumError):
         return 1
 
 

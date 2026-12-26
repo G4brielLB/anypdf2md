@@ -35,6 +35,14 @@ class DocumentType(StrEnum):
     GENERAL = "general"
 
 
+class FastPlainPages(StrEnum):
+    """When plain pages are read with the light tier of MinerU."""
+
+    AUTO = "auto"
+    ON = "on"
+    OFF = "off"
+
+
 class PathsConfig(BaseModel):
     """Filesystem locations for default output, Obsidian vault, and templates."""
 
@@ -86,12 +94,19 @@ class ConversionConfig(BaseModel):
     min_figure_height: int = 80
     mineru_cmd: str = "mineru-kit"
     mineru_tier: str = ""
-    mineru_fast_plain_pages: bool = True
+    mineru_fast_plain_pages: FastPlainPages = FastPlainPages.AUTO
     marker_cmd: str = "marker_single"
     marker_mode: str = "balanced"
     backend_timeout_seconds: int = 600
     pages_per_chunk: Literal["auto"] | NonNegativeInt = "auto"
     max_memory_share: float = Field(default=0.6, gt=0, le=1)
+
+    @field_validator("mineru_fast_plain_pages", mode="before")
+    @classmethod
+    def accept_booleans(cls, value: object) -> object:
+        if isinstance(value, bool):
+            return FastPlainPages.ON if value else FastPlainPages.OFF
+        return value
 
 
 class CitekeyConfig(BaseModel):

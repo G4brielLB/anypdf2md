@@ -63,6 +63,8 @@ marker_mode = "balanced"
 # A conversion that takes longer than this is stopped and reported as an error.
 # When a PDF is converted in parts, the limit applies to each part
 backend_timeout_seconds = 600
+# MinerU gets that time again for each group of this many pages, since a long scan is slow on a CPU
+backend_timeout_pages = 20
 # MinerU needs more memory for each extra page, so long PDFs are converted in parts:
 # "auto" (depends on the RAM of this computer) | a number of pages | 0 (never divide)
 pages_per_chunk = "auto"

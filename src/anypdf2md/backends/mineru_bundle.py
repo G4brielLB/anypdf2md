@@ -24,6 +24,10 @@ from anypdf2md.config.settings import ConversionConfig, DocumentType
 
 LIGHT_TIER = "flash"
 _CONTENT_FILE = "structured_content.json"
+_UNKNOWN_PAGES = (
+    "MinerU did not tell where the pages of a part of this PDF start, so its page numbers can be "
+    "wrong, and text that it left out was not recovered."
+)
 
 
 class BundleReader:
@@ -75,7 +79,8 @@ class BundleReader:
         try:
             return self._complete(source, read_content(archive), repair, pages)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, PdfiumError):
-            return BackendOutput(source, self.image_root)  # Pages are estimated later
+            # Pages are estimated later
+            return BackendOutput(source, self.image_root, (_UNKNOWN_PAGES,))
 
     def _complete(
         self, source: str, content: Any, repair: bool, pages: Collection[int] | None

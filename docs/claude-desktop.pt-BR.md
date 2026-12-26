@@ -103,7 +103,7 @@ Remover a extensão não apaga as suas conversas. Apague-as no Claude.
 
 | O quê | Para onde vai | Quando |
 |---|---|---|
-| Páginas, trechos, imagens, títulos e nomes de arquivos que o Claude lê | Anthropic | Quando o Claude usa o AnyPDF2MD em uma conversa |
+| Páginas, trechos, imagens, títulos, nomes de arquivos e caminhos de pastas que o Claude lê. O caminho costuma ter o seu nome de usuário do Windows ou do Mac | Anthropic | Quando o Claude usa o AnyPDF2MD em uma conversa |
 | Documentos convertidos | Microsoft, ou outra empresa | Só se você os salvar em uma pasta sincronizada pelo OneDrive ou serviço parecido |
 | O DOI de um artigo científico, nunca o conteúdo | CrossRef | Só em documentos convertidos como artigo. Pode ser desligado nas opções |
 | Pedidos de download, sem documentos | GitHub, PyPI, Hugging Face | Durante a instalação e a preparação |

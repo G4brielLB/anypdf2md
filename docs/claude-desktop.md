@@ -103,7 +103,7 @@ Removing it does not delete your conversations. Delete those in Claude.
 
 | What | Where it goes | When |
 |---|---|---|
-| Pages, excerpts, images, titles, and file names that Claude reads | Anthropic | When Claude uses AnyPDF2MD in a conversation |
+| Pages, excerpts, images, titles, file names, and folder paths that Claude reads. A path usually has your Windows or Mac user name | Anthropic | When Claude uses AnyPDF2MD in a conversation |
 | Converted documents | Microsoft, or another company | Only if you save them in a folder synced by OneDrive or a similar service |
 | The DOI of a scientific paper, never its content | CrossRef | Only for documents converted as papers. You can turn it off in the settings |
 | Download requests, without documents | GitHub, PyPI, Hugging Face | During the installation and the setup |

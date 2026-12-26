@@ -65,6 +65,8 @@ Each built-in backend reports the exact page of its output (MinerU's zip bundle,
 
 For MinerU, `mineru_layout.py` finds each detected block in the Markdown, and `recovery.py` compares the blocks with the PDF text layer to put back what was left out. `running_lines.py` finds the last copy of each repeated header or footer, which is kept once in `general` documents and may give a warning in papers, and `garbled_lines.py` replaces a line whose letters MinerU wrote out of order. Uncertain cases, such as stacked fractions, are kept as pictures.
 
+`running_copies.py` decides when two headers or footers are copies: only the number of the page may change. A date, an amount, or the number of a document makes another line. The recovery and the final cleanup (`postprocess/noise.py`) use the same rule, so the second never removes what the first put back.
+
 A PDF can print a line that looks like a marker. MinerU escapes it, but other backends may not, so `split_page_markers` keeps the longest growing series that fits the PDF, escapes the other lines, and adds a warning.
 
 If a backend does not report pages, they are estimated from the PDF text. Estimates are used for warnings and `--review`, but never written as markers.

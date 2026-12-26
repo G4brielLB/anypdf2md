@@ -33,8 +33,9 @@ from anypdf2md.backends.text_layer import (
     vertical_overlap,
 )
 from anypdf2md.page_markers import page_marker
-from anypdf2md.pdf_pages import is_blank, render
+from anypdf2md.pdf_pages import filled_fields, is_blank, render
 from anypdf2md.postprocess.active_content import escape_plain_text
+from anypdf2md.running_copies import is_copy
 
 _MIN_TEXT_LAYER = 20
 _LARGE_TABLE_AREA = 0.1
@@ -49,6 +50,7 @@ _MAX_NEW_SHARE = 0.2  # Letters of a header that are not in any repeated line
 # THE BUYER" and "9. DUTIES OF THE SELLER" are not; OCR reads each copy in a different way.
 _SAME_TEXT = 0.95
 _SAME_OCR = 0.8
+_ASIDE_TYPES = {"aside_text", "page_aside_text"}
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
@@ -122,7 +124,27 @@ class MissingContentRecovery:
                     self._check_tables(number, lines)
             if not running_text:
                 self._warn_about_evidence(pdf, numbers, found if trust_text_layer else None, layers)
+        self._warn_about_fields(pdf_path, numbers)
+        self._mark_recovered_pages()
         return self._apply()
+
+    def _mark_recovered_pages(self) -> None:
+        """Give a marker to a page that only has recovered text, which is not of the page before."""
+        marked = {item.page for item in self._insertions if item.order == 0}
+        first: dict[int, int] = {}
+        for item in self._insertions:
+            if item.page not in marked:
+                first[item.page] = min(item.offset, first.get(item.page, item.offset))
+        for page, offset in first.items():
+            self._insertions.append(_Insertion(offset, page, 0, page_marker(page)))
+
+    def _warn_about_fields(self, pdf_path: Path, numbers: Iterable[int]) -> None:
+        for number, values in filled_fields(pdf_path, numbers).items():
+            if lost := [value for value in values if _plain(value) and not self._is_written(value)]:
+                self.warnings.append(
+                    f"Page {number}: what was typed in a form field is missing from the text: "
+                    f"{'; '.join(lost)[:160]!r}"
+                )
 
     def _apply(self) -> str:
         result, cursor = "", 0
@@ -205,13 +227,32 @@ class MissingContentRecovery:
             )
 
     def _restore_running_text(self, repeated: set[str], last_page: int, limit: float) -> None:
-        running = [b for b in self._blocks if b.kind in {"header", "footer"} and b.texts]
+        running = [
+            block
+            for block in self._blocks
+            if block.texts
+            and (
+                block.kind in {"header", "footer"}
+                or (block.kind in _ASIDE_TYPES and is_evidence(block.texts[0]))
+            )
+        ]
+        page_count = max((block.page for block in self._blocks), default=0)
         texts = [_LINK_RE.sub(r"\1", block.texts[0]).strip() for block in running]
         for block, text in zip(running, texts, strict=True):
             # The first header may be the only place with the title, and the last footer with a
             # signature
             is_only_copy = (block.kind, block.page) in {("header", 1), ("footer", last_page)}
-            others = (t for b, t in zip(running, texts, strict=True) if b.page != block.page)
+            others = (
+                other
+                for x, other in zip(running, texts, strict=True)
+                if x.page != block.page
+                and not (
+                    # OCR may misread a number, but another signature must not be lost
+                    is_evidence(text)
+                    and shape_of(other) == shape_of(text)
+                    and not is_copy(other, text, block.page - x.page, page_count)
+                )
+            )
             if len(_plain(text)) < 4:
                 continue
             if not is_only_copy and (

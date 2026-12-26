@@ -113,13 +113,14 @@ class CliBackend(ABC):
             elapsed_seconds=time.perf_counter() - start,
         )
 
-    def _run(self, command: list[str]) -> None:
+    def _run(self, command: list[str], page_count: int = 1) -> None:
+        groups = -(-page_count // self._config.backend_timeout_pages)
         proc = subprocess.run(
             command,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            timeout=self._config.backend_timeout_seconds,
+            timeout=self._config.backend_timeout_seconds * groups,
             env=converter_env(),
             check=False,
         )

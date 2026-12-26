@@ -164,7 +164,8 @@ class MinerUBackend(CliBackend):
         pages = list(range(1, page_count + 1))
         if self._tier == LIGHT_TIER or len(self._parts(pages)) <= 1:
             output_dir.mkdir()
-            self._run([executable, *self._build_arguments(reader.pdf_path, output_dir)])
+            arguments = self._build_arguments(reader.pdf_path, output_dir)
+            self._run([executable, *arguments], page_count)
             return reader.read(output_dir)
         ocr_mode = self._detect_ocr_mode(executable, reader.pdf_path)
         outputs = [
@@ -199,7 +200,7 @@ class MinerUBackend(CliBackend):
             arguments = self._parse_arguments(
                 pdf_path, run.folder, format_pages(part), ocr_mode, self._full_tier
             )
-            self._run([executable, *arguments])
+            self._run([executable, *arguments], len(part))
             runs.append(run)
         return runs
 

@@ -129,7 +129,7 @@ def _citekey_resolver(config: AppConfig, *, keep_every_pdf: bool) -> CitekeyReso
 
 def _post_processors(config: AppConfig) -> list[PostProcessor]:
     return [
-        AcademicNoisePostProcessor(),
+        AcademicNoisePostProcessor(keep_last_copy=not _is_paper(config)),
         AcademicStructurePostProcessor(),
         FigureAndTablePostProcessor(),
         *build_plugins(POST_PROCESSORS_GROUP, config.plugins.post_processors, config),

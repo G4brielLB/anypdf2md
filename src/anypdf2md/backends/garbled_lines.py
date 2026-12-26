@@ -84,7 +84,13 @@ def _is_garbled_copy(written: str, line: str) -> bool:
         and not Counter(ours) - Counter(original)
         and not _is_part(ours, original)
         and len(written.split()) >= len(line.split()) * _MIN_EXTRA_WORDS
+        and not _has_all_words(ours, line)
     )
+
+
+def _has_all_words(letters: str, line: str) -> bool:
+    """Tell whether only the words are in another order, where the PDF may be the wrong one."""
+    return all(_letters(word) in letters for word in line.split())
 
 
 def _is_part(letters: str, original: str) -> bool:

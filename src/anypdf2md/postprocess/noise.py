@@ -4,9 +4,20 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
 
+from pypdfium2 import PdfiumError
+
+from anypdf2md.backends.text_layer import TextLayers, is_at_edge, join_words
 from anypdf2md.domain.models import Document
-from anypdf2md.page_markers import empty_marked_pages, join_page_ranges, split_marked_pages
+from anypdf2md.page_markers import (
+    empty_marked_pages,
+    join_page_ranges,
+    marked_page,
+    split_marked_pages,
+)
+from anypdf2md.running_copies import is_copy
 
 _WATERMARK_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
@@ -51,8 +62,23 @@ _DOCVORTEX_FOOTNOTE_RE = re.compile(
 )
 
 
+@dataclass(slots=True)
+class _Series:
+    """The copies of a line, by the position of their pages."""
+
+    text: str
+    places: dict[int, set[int]] = field(default_factory=dict)
+
+
 class AcademicNoisePostProcessor:
-    """Strips editorial watermarks, running headers/footers, and stray page numbers."""
+    """Strips editorial watermarks, running headers/footers, and stray page numbers.
+
+    With `keep_last_copy`, for documents that are not papers, a line is only a header or footer
+    when the PDF prints it at the edge of the page, and its last copy stays.
+    """
+
+    def __init__(self, *, keep_last_copy: bool = False) -> None:
+        self._keep_last_copy = keep_last_copy
 
     @property
     def name(self) -> str:
@@ -60,7 +86,7 @@ class AcademicNoisePostProcessor:
 
     def process(self, document: Document) -> Document:
         text = self._clean_text(document.markdown)
-        document.markdown, continued = self._strip_running_lines(text)
+        document.markdown, continued = self._strip_running_lines(text, document.source_pdf)
         document.continued_pages |= continued
 
         for page in document.pages:
@@ -79,8 +105,7 @@ class AcademicNoisePostProcessor:
 
         return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
-    @staticmethod
-    def _strip_running_lines(markdown: str) -> tuple[str, set[int]]:
+    def _strip_running_lines(self, markdown: str, pdf_path: Path) -> tuple[str, set[int]]:
         """Drop headers, footers, and page numbers, then rejoin the paragraphs they interrupted.
 
         Also return the pages whose whole text finished a paragraph of the page before.
@@ -93,11 +118,6 @@ class AcademicNoisePostProcessor:
             return markdown, set()
 
         edges = [{*_edge_indexes(blocks)} for blocks in pages]
-        counts = Counter(
-            shape
-            for blocks, indexes in zip(pages, edges, strict=True)
-            for shape in {_running_shape(blocks[i]) for i in indexes}
-        )
         page_number_offsets = Counter(
             int(blocks[i].strip()) - position
             for position, (blocks, indexes) in enumerate(zip(pages, edges, strict=True))
@@ -105,22 +125,79 @@ class AcademicNoisePostProcessor:
             if _PAGE_NUMBER_RE.match(blocks[i].strip())
         )
 
-        def _is_running(text: str, position: int) -> bool:
-            if _PAGE_NUMBER_RE.match(text.strip()):
-                return page_number_offsets[int(text.strip()) - position] >= 2
-            shape = _running_shape(text)
-            return bool(shape) and counts[shape] >= max(_MIN_REPEATS, len(pages) // 4)
+        running = self._running_blocks(pages, edges, pdf_path)
+        for position, (blocks, indexes) in enumerate(zip(pages, edges, strict=True)):
+            running[position] |= {
+                i
+                for i in indexes
+                if _PAGE_NUMBER_RE.match(blocks[i].strip())
+                and page_number_offsets[int(blocks[i].strip()) - position] >= 2
+            }
 
         kept = [
-            "\n\n".join(
-                block
-                for i, block in enumerate(blocks)
-                if i not in indexes or not _is_running(block, position)
-            )
-            for position, (blocks, indexes) in enumerate(zip(pages, edges, strict=True))
+            "\n\n".join(block for i, block in enumerate(blocks) if i not in dropped)
+            for blocks, dropped in zip(pages, running, strict=True)
         ]
         joined = join_page_ranges(kept)
         return joined, empty_marked_pages(joined) - empty_marked_pages("\n\n".join(kept))
+
+    def _running_blocks(
+        self, pages: list[list[str]], edges: list[set[int]], pdf_path: Path
+    ) -> list[set[int]]:
+        """Return the blocks of each page that are copies of a header or footer."""
+        numbers = [marked_page(blocks[0]) or i + 1 for i, blocks in enumerate(pages)]
+        page_count = max(numbers)
+        found: dict[str, list[_Series]] = {}
+        for position, (blocks, indexes) in enumerate(zip(pages, edges, strict=True)):
+            for index in sorted(indexes):
+                if not (shape := _running_shape(blocks[index])):
+                    continue
+                known = found.setdefault(shape, [])
+                for series in known:
+                    distance = numbers[position] - numbers[max(series.places)]
+                    if is_copy(
+                        series.text,
+                        blocks[index],
+                        distance,
+                        page_count,
+                        strict=self._keep_last_copy,
+                    ):
+                        break
+                else:
+                    series = _Series(blocks[index])
+                    known.append(series)
+                series.text = blocks[index]
+                series.places.setdefault(position, set()).add(index)
+
+        minimum = max(_MIN_REPEATS, len(pages) // 4)
+        repeated = [x for known in found.values() for x in known if len(x.places) >= minimum]
+        printed = _edge_texts(pdf_path) if self._keep_last_copy and repeated else {}
+        running: list[set[int]] = [set() for _ in pages]
+        for series in repeated:
+            last = max(series.places)
+            for position, indexes in series.places.items():
+                if self._keep_last_copy:
+                    text = printed.get(numbers[position], "")
+                    if position == last or _letters(pages[position][min(indexes)]) not in text:
+                        continue
+                running[position] |= indexes
+        return running
+
+
+def _edge_texts(pdf_path: Path) -> dict[int, str]:
+    """Return what each page prints at its top and bottom. Nothing is known about a scan."""
+    try:
+        lines = TextLayers(pdf_path).lines
+    except (OSError, PdfiumError):
+        return {}
+    return {
+        page: "\n".join(_letters(x.text) for x in join_words([x for x in found if is_at_edge(x)]))
+        for page, found in lines.items()
+    }
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text).casefold()
 
 
 def _edge_indexes(blocks: list[str]) -> list[int]:

@@ -8,6 +8,7 @@ from anypdf2md.config.settings import ConversionConfig
 
 # Everything else counts, so a new setting is compared unless somebody lists it here
 _WITHOUT_EFFECT_ON_TEXT = {
+    "backend_timeout_pages",
     "backend_timeout_seconds",
     "compress_pdf",
     "default_mode",

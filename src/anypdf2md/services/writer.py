@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,6 +26,9 @@ from anypdf2md.services.user_edits import back_up, recorded_hashes, was_edited
 
 # A folder with this prefix is a conversion that did not finish writing
 TEMPORARY_PREFIX = ".anypdf2md-"
+_BACKUP_FOLDER = "earlier files"
+_UNDO_ATTEMPTS = 5
+_UNDO_WAIT_SECONDS = 0.2
 
 
 class FilesystemArticleWriter:
@@ -210,10 +214,42 @@ def replace_files(new: Path, destination: Path, old: Path) -> None:
                 target.replace(previous)
             done.append((target, previous if has_previous else None))
             source.replace(target)
-    except OSError:
-        for target, previous_file in reversed(done):
-            if previous_file is not None:
-                previous_file.replace(target)
-            else:
+    except OSError as exc:
+        # Another program may lock each file for a moment, so one failure must not stop the others
+        stuck = [item for item in reversed(done) if not _undo(*item)]
+        kept = [previous for _, previous in stuck if previous is not None]
+        if not kept:
+            raise
+        backup = _free_name(destination / _BACKUP_FOLDER)
+        for previous in kept:
+            saved = backup / previous.relative_to(old)
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            previous.replace(saved)
+        raise OSError(
+            f"{exc}. Some files of the earlier result are locked by another program, so this "
+            f"folder now mixes two conversions. The earlier files are in {backup}. Close the "
+            "programs that use them and convert the PDF again."
+        ) from exc
+
+
+def _undo(target: Path, previous: Path | None) -> bool:
+    for attempt in range(_UNDO_ATTEMPTS):
+        if attempt:
+            time.sleep(_UNDO_WAIT_SECONDS)
+        try:
+            if previous is None:
                 target.unlink(missing_ok=True)
-        raise
+            else:
+                previous.replace(target)
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def _free_name(folder: Path) -> Path:
+    number, path = 1, folder
+    while path.exists():
+        number += 1
+        path = folder.with_name(f"{folder.name} {number}")
+    return path

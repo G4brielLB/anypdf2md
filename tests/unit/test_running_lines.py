@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import patch
 
 import pypdf
 import pytest
@@ -137,3 +138,32 @@ def test_repeated_footer_that_cannot_be_read_is_reported(tmp_path: Path) -> None
     recovery = MissingContentRecovery(markdown, blocks, tmp_path)
     recovery.run(pdf, [1, 2], trust_text_layer=True, running_text=True)
     assert any("could not be read" in warning for warning in recovery.warnings)
+
+
+def test_page_with_only_a_recovered_footer_gets_its_own_marker(tmp_path: Path) -> None:
+    pdf = _pdf(tmp_path / "a.pdf", [SIGNATURE] * 3)
+    block = Block(1, "text", (0.1, 0.2, 0.9, 0.3), ("Body of the page 1",))
+    locate_blocks("Body of the page 1", [block])
+    recovery = MissingContentRecovery("Body of the page 1", [block], tmp_path)
+    result = recovery.run(pdf, [1, 2, 3], trust_text_layer=True, running_text=True)
+    assert result.count("<!-- page: 3 -->") == 1
+    assert result.index("<!-- page: 3 -->") < result.index(SIGNATURE)
+
+
+def test_scan_keeps_a_changed_signature() -> None:
+    texts = ["Signed by JANE ROE 12/05/2024", "Signed by JANE ROE 13/05/2024", "Page 3"]
+    blocks = [Block(n, "footer", FOOTER, (text,)) for n, text in enumerate(texts, 1)]
+    recovery = MissingContentRecovery("", blocks, Path())
+    recovery._restore_running_text(set(), 3, 0.8)
+    assert [item.text for item in recovery._insertions][:2] == texts[:2]
+
+
+def test_missing_value_of_a_form_field_is_reported(tmp_path: Path) -> None:
+    pdf = _pdf(tmp_path / "a.pdf", ["footer"])
+    recovery = MissingContentRecovery("Name: Jane Roe", [], tmp_path)
+    with patch(
+        "anypdf2md.backends.recovery.filled_fields", return_value={1: ["Jane Roe", "Lot 42"]}
+    ):
+        recovery.run(pdf, [1], trust_text_layer=False, running_text=True)
+    report = next(x for x in recovery.warnings if "form field" in x)
+    assert "Lot 42" in report and "Jane Roe" not in report

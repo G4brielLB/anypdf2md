@@ -9,18 +9,19 @@ import re
 from dataclasses import dataclass
 
 from anypdf2md.backends.text_layer import Line, TextLayers, is_at_edge, join_words, shape_of
+from anypdf2md.running_copies import is_copy, is_only_counter
 
 _SIDE = 0.07  # Share of the page width where text runs along the margin
 _MIN_LETTERS = 6
-_COUNTER_WORDS = 2  # "Page 3 of 10" has nothing to keep
-_NUMBER_RE = re.compile(r"\d+")
-_WORD_RE = re.compile(r"[^\W\d_]+")
+_MIN_DIGITS = 6  # A date or the number of a document says enough without any word
 _DOI_RE = re.compile(r"\b10\.\s?\d{4,9}/\S+")
 _EVIDENCE_RE = re.compile(
     r"\bsign(?:ed|ature)\b|\bassinad[oa]|\bassinatura|\bfirmad[oa]|\bsigné"
     # A date in digits with the time, as in the stamp of an electronic signature
     r"|(?<!\d)\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s(?:\w{1,3}\s)?\d{1,2}:\d{2}"
     r"|\d{12,}"
+    # The number of a lawsuit in Brazil
+    r"|\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}"
     r"|(?:\b[0-9A-F]{4,}-){2,}[0-9A-F]{4,}",
     re.IGNORECASE,
 )
@@ -32,14 +33,10 @@ class _Series:
 
     page: int
     line: Line
-    numbers: list[int]
     copies: int = 1
 
-    def continues(self, page: int, numbers: list[int]) -> bool:
-        return len(numbers) == len(self.numbers) and all(
-            new in {old, old + page - self.page}
-            for old, new in zip(self.numbers, numbers, strict=True)
-        )
+    def continues(self, page: int, line: Line, page_count: int) -> bool:
+        return is_copy(self.line.text, line.text, page - self.page, page_count)
 
 
 def is_evidence(text: str) -> bool:
@@ -54,28 +51,29 @@ def last_copies(layers: TextLayers, *, minimum: int = 2) -> dict[int, list[Line]
     """Return, by page, the last copy of each line that repeats at the edge of the pages.
 
     Lines with another date, name, or document number are not copies: a file may join many
-    documents, each one with its own signature.
+    documents, each one with its own signature. A line that may sign or identify the document is
+    returned even when it is printed once.
     """
+    page_count = len(layers.lines)
     open_series: dict[str, list[_Series]] = {}
     for page, lines in layers.lines.items():
         for line in join_words([x for x in lines if is_at_edge(x) or _is_at_side(x)]):
             shape = shape_of(line.text)
-            if len(shape) < _MIN_LETTERS:
+            if len(shape) < _MIN_LETTERS and sum(map(str.isdecimal, line.text)) < _MIN_DIGITS:
                 continue
-            numbers = [int(digits) for digits in _NUMBER_RE.findall(line.text)]
             known = open_series.setdefault(shape, [])
-            series = next((x for x in known if x.continues(page, numbers)), None)
+            series = next((x for x in known if x.continues(page, line, page_count)), None)
             if series is None:
-                known.append(_Series(page, line, numbers))
+                known.append(_Series(page, line))
             else:
-                series.page, series.line, series.numbers = page, line, numbers
+                series.page, series.line = page, line
                 series.copies += 1
     result: dict[int, list[Line]] = {}
     for known in open_series.values():
         for series in known:
-            if max(len(known), series.copies) >= minimum and not _is_counter(
-                series, len(layers.lines)
-            ):
+            text = series.line.text
+            is_kept = max(len(known), series.copies) >= minimum or is_evidence(text)
+            if is_kept and not is_only_counter(text, page_count):
                 result.setdefault(series.page, []).append(series.line)
     return {page: sorted(lines, key=lambda x: x.box[1]) for page, lines in result.items()}
 
@@ -83,9 +81,3 @@ def last_copies(layers: TextLayers, *, minimum: int = 2) -> dict[int, list[Line]
 def _is_at_side(line: Line) -> bool:
     left, top, right, bottom = line.box
     return (right < _SIDE or left > 1 - _SIDE) and bottom - top > right - left
-
-
-def _is_counter(series: _Series, page_count: int) -> bool:
-    """Tell whether the line only has the number of the page, and maybe the total."""
-    words = _WORD_RE.findall(series.line.text)
-    return len(words) <= _COUNTER_WORDS and all(x <= page_count for x in series.numbers)

@@ -19,6 +19,7 @@ from anypdf2md.page_markers import PageText
 _CONTEXT_CHARS = 120
 _MAX_COMMENT_CHARS = 300
 _MIN_APPROXIMATE_CHARS = 5
+_DOCUMENT_DIGITS = 11
 _INLINE_TAG_RE = re.compile(
     r"</?(?:u|b|i|em|strong|s|sup|sub|span|small|mark)\s*/?>|<span [^<>]*>", re.I
 )
@@ -34,6 +35,8 @@ _MATH_SUPERSCRIPT_RE = re.compile(r"\$ ?\^ ?\{? ?(\d{1,3}) ?\}? ?\$")
 _TABLE_RULE_RE = re.compile(r"^[ \t]*\|[|:\- \t]*$", re.MULTILINE)
 _ESCAPE_RE = re.compile(r"\\([^\w\s]|_)")
 _EMPHASIS_RE = re.compile(r"\*+|~~|^#{1,6}\s|(?<![^\W_])_+|_+(?![^\W_])", re.MULTILINE)
+_DIGITS_RE = re.compile(r"\d+")
+_DIVIDED_NUMBER_RE = re.compile(r"\d[^\w\s]+\s?\d")
 _SOFT_HYPHEN_RE = re.compile("\u00ad\\s*")
 
 _SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
@@ -97,7 +100,7 @@ def search(pages: Sequence[PageText], query: str) -> SearchResult:
     hits = [hit(match.start(), match.end() - 1) for match in pattern.finditer(folded)]
     approximate = not hits
     if approximate:
-        hits = [hit(first, last) for first, last in _compact_matches(folded, "".join(words))]
+        hits = [hit(first, last) for first, last in _compact_matches(folded, " ".join(words))]
     if hits:
         return SearchResult(sorted(hits, key=lambda item: not item.whole_word), [], approximate)
     return SearchResult(
@@ -114,15 +117,32 @@ def _same_char(char: str) -> str:
 
 
 def _compact_matches(folded: str, query: str) -> list[tuple[int, int]]:
-    """Compare only letters and digits: `123.456.789-00` is found as `12345678900`."""
+    """Compare only letters and digits: `123.456.789-00` is found as `12345678900`.
+
+    When the query divides its digits, they must be divided in the same places: `1.500,00` is not
+    `150.000`, and `11/1/2024` is not `1/11/2024`.
+    """
     wanted = "".join(filter(str.isalnum, query))
     if len(wanted) < _MIN_APPROXIMATE_CHARS:
         return []
     kept = [index for index, char in enumerate(folded) if char.isalnum()]
     compact = "".join(folded[index] for index in kept)
-    return [
+    found = [
         (kept[match.start()], kept[match.end() - 1])
         for match in re.finditer(re.escape(wanted), compact)
+    ]
+    if not _DIVIDED_NUMBER_RE.search(query):
+        return found
+    groups = _DIGITS_RE.findall(query)
+    # A number too long for an amount or a date is a document, often printed without separators
+    whole = "".join(groups)
+    accepted = [groups, [whole]] if len(whole) >= _DOCUMENT_DIGITS else [groups]
+    return [
+        (first, last)
+        for first, last in found
+        if _DIGITS_RE.findall(folded[first : last + 1]) in accepted
+        and not (query[0].isdigit() and folded[max(first - 1, 0) : first].isdigit())
+        and not (query[-1].isdigit() and folded[last + 1 : last + 2].isdigit())
     ]
 
 

@@ -98,6 +98,7 @@ class ConversionConfig(BaseModel):
     marker_cmd: str = "marker_single"
     marker_mode: str = "balanced"
     backend_timeout_seconds: int = 600
+    backend_timeout_pages: int = Field(default=20, ge=1)
     pages_per_chunk: Literal["auto"] | NonNegativeInt = "auto"
     max_memory_share: float = Field(default=0.6, gt=0, le=1)
 

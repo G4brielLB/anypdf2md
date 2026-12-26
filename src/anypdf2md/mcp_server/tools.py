@@ -141,10 +141,7 @@ class DocumentTools:
             and job.state != JobState.DONE
             and not document.is_newer_than(job.request.requested_at)
         ):
-            return (
-                f"{self._describe_job(job)}\n"
-                "The result of an earlier conversion is still available to read."
-            )
+            return f"{self._describe_job(job)}\nThe library also has an earlier result of this PDF."
         if first_warning > 1:
             return _more_warnings(document, first_warning)
         notices = [f"NOTE: {one_line(text, 400)}" for text in job.notices] if job else []
@@ -163,7 +160,7 @@ class DocumentTools:
         if document is not None and document.is_newer_than(job.request.requested_at):
             return "The conversion finished before it could be stopped, so its result was saved."
         return self._describe_job(job) + (
-            "\nThe result of an earlier conversion is still available to read." if document else ""
+            "\nThe library also has an earlier result of this PDF." if document else ""
         )
 
     def list_documents(self, name_contains: str = "", skip: int = 0) -> str:

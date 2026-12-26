@@ -24,7 +24,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - Text at the top of a page that MinerU takes for a header is no longer dropped because it resembles the top of another page. Titles such as "8. Duties of the buyer" and "9. Duties of the seller", and the parties of cases in a gazette, were lost.
 - A line that MinerU writes with its letters out of order, such as `i d l t i t p JANE ROE ss na o e e ron camen e or`, is replaced by the same line of the PDF text layer.
 - Pages are counted with the same library that reads their text, so a PDF with AES-256 encryption is no longer taken as having one page.
-- Dates, amounts, and the numbers of documents and lawsuits are never taken for a page number. Before, receipts, signatures, or clauses that looked alike on many pages could be removed from all of them. With `--type general`, a repeated line is only removed where the PDF prints it at the top or bottom of the page, and its last copy always stays.
+- Dates, amounts, and the numbers of documents and lawsuits are never taken for a page number. Before, receipts, signatures, or clauses that looked alike on many pages could be removed from all of them. With `--type general`, a repeated line is only removed where the PDF prints it at the top or bottom of the page, or in the same place below a tall logo. Its last copy always stays, and the report lists what was removed.
 - A signature that is printed once along the margin is kept with `--type general`.
 - What was typed in a form field and is missing from the text is reported.
 - MinerU gets more time for long PDFs: `backend_timeout_seconds` now counts for each group of 20 pages (`backend_timeout_pages`).

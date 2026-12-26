@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pypdfium2 import PdfiumError
 
+from anypdf2md.backends.running_lines import is_evidence
 from anypdf2md.backends.text_layer import Line, TextLayers, is_at_edge, join_words
 from anypdf2md.domain.models import Document
 from anypdf2md.page_markers import (
@@ -17,7 +18,7 @@ from anypdf2md.page_markers import (
     marked_page,
     split_marked_pages,
 )
-from anypdf2md.running_copies import is_copy
+from anypdf2md.running_copies import copy_key, has_amount, is_copy
 
 _WATERMARK_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
@@ -54,6 +55,7 @@ _WATERMARK_PATTERNS: tuple[re.Pattern[str], ...] = (
 _PAGE_NUMBER_RE = re.compile(r"^\d{1,5}$")
 _MIN_REPEATS = 3
 _MAX_LENGTH = 90
+_MAX_REPORT = 200
 _NEAR_EDGE = 0.25  # Share of the page height
 _PLACES = 200  # Positions that differ by less than 1/200 of the page are the same
 # Tables, lists, quotes, formulas, images, and HTML
@@ -87,9 +89,15 @@ class AcademicNoisePostProcessor:
         return "academic-noise"
 
     def process(self, document: Document) -> Document:
+        self._removed: list[str] = []
         text = self._clean_text(document.markdown)
         document.markdown, continued = self._strip_running_lines(text, document.source_pdf)
         document.continued_pages |= continued
+        if self._removed:
+            document.warnings.append(
+                "Lines that repeat at the top or bottom of the pages were removed, except their "
+                f"last copy: {'; '.join(self._removed)[:_MAX_REPORT]!r}"
+            )
 
         for page in document.pages:
             if page.markdown:
@@ -148,22 +156,17 @@ class AcademicNoisePostProcessor:
     ) -> list[set[int]]:
         """Return the blocks of each page that are copies of a header or footer."""
         numbers = [marked_page(blocks[0]) or i + 1 for i, blocks in enumerate(pages)]
-        page_count = max(numbers)
         found: dict[str, list[_Series]] = {}
         for position, (blocks, indexes) in enumerate(zip(pages, edges, strict=True)):
             for index in sorted(indexes):
-                if not (shape := _running_shape(blocks[index])):
+                if not _may_be_running(blocks[index]):
                     continue
-                known = found.setdefault(shape, [])
+                strict = self._keep_last_copy or is_evidence(blocks[index])
+                key = copy_key(blocks[index], strict=strict)
+                known = found.setdefault(key, [])
                 for series in known:
                     distance = numbers[position] - numbers[max(series.places)]
-                    if is_copy(
-                        series.text,
-                        blocks[index],
-                        distance,
-                        page_count,
-                        strict=self._keep_last_copy,
-                    ):
+                    if is_copy(series.text, blocks[index], distance, strict=strict):
                         break
                 else:
                     series = _Series(blocks[index])
@@ -171,18 +174,29 @@ class AcademicNoisePostProcessor:
                 series.text = blocks[index]
                 series.places.setdefault(position, set()).add(index)
 
-        minimum = max(_MIN_REPEATS, len(pages) // 4)
-        repeated = [x for known in found.values() for x in known if len(x.places) >= minimum]
+        def _is_repeated(series: _Series) -> bool:
+            # A file may join many documents, each one with its own footer
+            span = max(series.places) - min(series.places) + 1
+            reach = span if self._keep_last_copy else len(pages)
+            return len(series.places) >= max(_MIN_REPEATS, reach // 4)
+
+        repeated = [x for known in found.values() for x in known if _is_repeated(x)]
         printed = _edge_texts(pdf_path) if self._keep_last_copy and repeated else {}
         running: list[set[int]] = [set() for _ in pages]
         for series in repeated:
             last = max(series.places)
+            keeps_last = self._keep_last_copy or is_evidence(series.text)
             for position, indexes in series.places.items():
-                if self._keep_last_copy:
-                    text = printed.get(numbers[position], "")
-                    if position == last or _letters(pages[position][min(indexes)]) not in text:
-                        continue
+                if keeps_last and position == last:
+                    continue
+                text = pages[position][min(indexes)]
+                if self._keep_last_copy and _letters(text) not in printed.get(
+                    numbers[position], ""
+                ):
+                    continue
                 running[position] |= indexes
+                if keeps_last and series.text not in self._removed:
+                    self._removed.append(series.text)
         return running
 
 
@@ -202,7 +216,8 @@ def _edge_texts(pdf_path: Path) -> dict[int, str]:
         page: "\n".join(
             _letters(line.text)
             for line in found
-            if is_at_edge(line) or (_is_near_edge(line) and places[_place(line)] * 2 >= len(joined))
+            if is_at_edge(line)
+            or (_is_low_header(line) and places[_place(line)] * 2 >= len(joined))
         )
         for page, found in joined.items()
     }
@@ -213,8 +228,10 @@ def _place(line: Line) -> tuple[str, int, int]:
     return _letters(line.text), round(left * _PLACES), round(top * _PLACES)
 
 
-def _is_near_edge(line: Line) -> bool:
-    return line.box[1] < _NEAR_EDGE or line.box[3] > 1 - _NEAR_EDGE
+def _is_low_header(line: Line) -> bool:
+    """Tell whether a line near the edge can be a header: one with numbers may be content."""
+    is_near = line.box[1] < _NEAR_EDGE or line.box[3] > 1 - _NEAR_EDGE
+    return is_near and not is_evidence(line.text) and not any(map(str.isdecimal, line.text))
 
 
 def _letters(text: str) -> str:
@@ -227,9 +244,13 @@ def _edge_indexes(blocks: list[str]) -> list[int]:
     return [*content[:2], *content[-2:]]
 
 
-def _running_shape(block: str) -> str:
-    """Normalize a possible header or footer, or return nothing when it cannot be one."""
+def _may_be_running(block: str) -> bool:
+    """Tell whether a block can be a header or footer. An amount is always content."""
     text = block.strip().lstrip("#").strip()
-    if "\n" in text or len(text) > _MAX_LENGTH or text.startswith(_NOT_RUNNING_PREFIXES):
-        return ""
-    return re.sub(r"\d+", "#", text).casefold() if any(char.isalpha() for char in text) else ""
+    return (
+        "\n" not in text
+        and len(text) <= _MAX_LENGTH
+        and not text.startswith(_NOT_RUNNING_PREFIXES)
+        and any(char.isalpha() for char in text)
+        and not has_amount(text)
+    )

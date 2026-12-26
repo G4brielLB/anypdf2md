@@ -6,6 +6,7 @@ import json
 import shutil
 import tempfile
 import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -224,7 +225,9 @@ def replace_files(new: Path, destination: Path, old: Path) -> None:
         for previous in kept:
             saved = backup / previous.relative_to(old)
             saved.parent.mkdir(parents=True, exist_ok=True)
-            previous.replace(saved)
+            if not _undo(saved, previous):
+                with suppress(OSError):  # A file that cannot be moved can often be read
+                    shutil.copy2(previous, saved)
         raise OSError(
             f"{exc}. Some files of the earlier result are locked by another program, so this "
             f"folder now mixes two conversions. The earlier files are in {backup}. Close the "

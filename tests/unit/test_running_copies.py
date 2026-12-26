@@ -20,14 +20,12 @@ from anypdf2md.running_copies import is_copy, is_only_counter
     [
         ("Document 148382349 - Page 3", "Document 148382349 - Page 4"),
         ("Autos 0001 fls. 1203", "Autos 0001 fls. 1204"),
-        ("Tribunal de Justiça do Paraná 3", "Tribunal de Justiça do Paraná 4"),
-        ("Supreme Court of Justice 3/9", "Supreme Court of Justice 4/9"),
-        ("3 de 9 - Contrato de compra e venda", "4 de 9 - Contrato de compra e venda"),
+        ("Página 3 de 9 - Contrato", "Página 4 de 9 - Contrato"),
     ],
 )
 def test_page_number_may_grow(old: str, new: str) -> None:
-    assert is_copy(old, new, 1, 9)
-    assert not is_copy(old, new, 2, 9)
+    assert is_copy(old, new, 1)
+    assert not is_copy(old, new, 2)
 
 
 @pytest.mark.parametrize(
@@ -42,11 +40,13 @@ def test_page_number_may_grow(old: str, new: str) -> None:
         ("Valor total do recibo: R$ 3", "Valor total do recibo: R$ 4"),
         ("Recibo de pagamento mensal nº 3", "Recibo de pagamento mensal nº 4"),
         ("Anexo 3", "Anexo 4"),
+        ("RECIBO DE ALUGUEL - PARCELA 3/6", "RECIBO DE ALUGUEL - PARCELA 4/6"),
+        ("Depoimento da testemunha 3", "Depoimento da testemunha 4"),
         ("0001233-55.2024.8.26.0100", "0001234-55.2024.8.26.0100"),
     ],
 )
 def test_other_numbers_are_content(old: str, new: str) -> None:
-    assert not is_copy(old, new, 1, 200)
+    assert not is_copy(old, new, 1)
 
 
 def test_only_a_page_counter_has_nothing_to_keep() -> None:
@@ -101,3 +101,30 @@ def test_header_below_a_tall_logo_is_dropped_but_a_clause_in_the_middle_is_not()
     for top, copies in ((0.22, 1), (0.5, 4)):
         with patch("anypdf2md.postprocess.noise.TextLayers", return_value=layers(top)):
             assert _clean(Path("a.pdf"), pages).count("Public Prosecution Office") == copies
+
+
+def test_equal_receipts_keep_their_amounts_and_removed_lines_are_reported(tmp_path: Path) -> None:
+    pdf = _pdf(tmp_path / "a.pdf", ["Court of Justice of the State"] * 4)
+    page = "Court of Justice of the State\n\nAmount: R$ 1.500,00"
+    markdown = "\n\n".join(f"<!-- page: {n} -->\n\n{page}" for n in range(1, 5))
+    document = Document(source_pdf=pdf, backend_name="fake", markdown=markdown)
+    result = AcademicNoisePostProcessor(keep_last_copy=True).process(document)
+    assert result.markdown.count("R$ 1.500,00") == 4
+    assert "Court of Justice" in result.warnings[0]
+
+
+def test_each_joined_document_loses_its_repeated_footers(tmp_path: Path) -> None:
+    footers = [f"Num. 14837{d} - Pag. {n}" for d in range(6) for n in range(1, 7)]
+    pages = [f"Body of the page {i}\n\n{footer}" for i, footer in enumerate(footers)]
+    result = _clean(_pdf(tmp_path / "a.pdf", footers), pages)
+    assert [result.count(f"Num. 14837{d}") for d in range(6)] == [1] * 6
+
+
+def test_paper_keeps_the_last_copy_of_a_signature(tmp_path: Path) -> None:
+    pages = [f"Body of the page {n}\n\nSigned by JANE ROE" for n in range(1, 5)]
+    assert _clean(tmp_path / "a.pdf", pages, keep=False).count("Signed by JANE ROE") == 1
+
+
+def test_huge_number_is_not_a_page() -> None:
+    assert not is_copy("Page " + "1" * 5000, "Page " + "2" * 5000, 1)
+    assert not is_only_counter("1" * 5000, 10)

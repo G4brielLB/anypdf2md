@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 
 from anypdf2md.backends.text_layer import Line, TextLayers, is_at_edge, join_words, shape_of
-from anypdf2md.running_copies import is_copy, is_only_counter
+from anypdf2md.running_copies import copy_key, is_copy, is_only_counter
 
 _SIDE = 0.07  # Share of the page width where text runs along the margin
 _MIN_LETTERS = 6
@@ -35,8 +35,8 @@ class _Series:
     line: Line
     copies: int = 1
 
-    def continues(self, page: int, line: Line, page_count: int) -> bool:
-        return is_copy(self.line.text, line.text, page - self.page, page_count)
+    def continues(self, page: int, line: Line) -> bool:
+        return is_copy(self.line.text, line.text, page - self.page)
 
 
 def is_evidence(text: str) -> bool:
@@ -55,24 +55,27 @@ def last_copies(layers: TextLayers, *, minimum: int = 2) -> dict[int, list[Line]
     returned even when it is printed once.
     """
     page_count = len(layers.lines)
-    open_series: dict[str, list[_Series]] = {}
+    open_series: dict[tuple[str, str], list[_Series]] = {}
+    changes: dict[str, set[str]] = {}  # The same words with other numbers
     for page, lines in layers.lines.items():
         for line in join_words([x for x in lines if is_at_edge(x) or _is_at_side(x)]):
             shape = shape_of(line.text)
             if len(shape) < _MIN_LETTERS and sum(map(str.isdecimal, line.text)) < _MIN_DIGITS:
                 continue
-            known = open_series.setdefault(shape, [])
-            series = next((x for x in known if x.continues(page, line, page_count)), None)
+            changes.setdefault(shape, set()).add(copy_key(line.text))
+            known = open_series.setdefault((shape, copy_key(line.text)), [])
+            series = next((x for x in known if x.continues(page, line)), None)
             if series is None:
                 known.append(_Series(page, line))
             else:
                 series.page, series.line = page, line
                 series.copies += 1
     result: dict[int, list[Line]] = {}
-    for known in open_series.values():
+    for (shape, _), known in open_series.items():
+        variants = max(len(known), len(changes[shape]))
         for series in known:
             text = series.line.text
-            is_kept = max(len(known), series.copies) >= minimum or is_evidence(text)
+            is_kept = max(variants, series.copies) >= minimum or is_evidence(text)
             if is_kept and not is_only_counter(text, page_count):
                 result.setdefault(series.page, []).append(series.line)
     return {page: sorted(lines, key=lambda x: x.box[1]) for page, lines in result.items()}

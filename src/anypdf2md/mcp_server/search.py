@@ -19,7 +19,7 @@ from anypdf2md.page_markers import PageText
 _CONTEXT_CHARS = 120
 _MAX_COMMENT_CHARS = 300
 _MIN_APPROXIMATE_CHARS = 5
-_DOCUMENT_DIGITS = 11
+_DOCUMENT_DIGITS = 8
 _INLINE_TAG_RE = re.compile(
     r"</?(?:u|b|i|em|strong|s|sup|sub|span|small|mark)\s*/?>|<span [^<>]*>", re.I
 )
@@ -35,6 +35,7 @@ _MATH_SUPERSCRIPT_RE = re.compile(r"\$ ?\^ ?\{? ?(\d{1,3}) ?\}? ?\$")
 _TABLE_RULE_RE = re.compile(r"^[ \t]*\|[|:\- \t]*$", re.MULTILINE)
 _ESCAPE_RE = re.compile(r"\\([^\w\s]|_)")
 _EMPHASIS_RE = re.compile(r"\*+|~~|^#{1,6}\s|(?<![^\W_])_+|_+(?![^\W_])", re.MULTILINE)
+_THOUSANDS_RE = re.compile(r"(?<=\d)\.(?=\d{3}(?!\d))")
 _DIGITS_RE = re.compile(r"\d+")
 _DIVIDED_NUMBER_RE = re.compile(r"\d[^\w\s]+\s?\d")
 _SOFT_HYPHEN_RE = re.compile("\u00ad\\s*")
@@ -133,17 +134,23 @@ def _compact_matches(folded: str, query: str) -> list[tuple[int, int]]:
     ]
     if not _DIVIDED_NUMBER_RE.search(query):
         return found
-    groups = _DIGITS_RE.findall(query)
-    # A number too long for an amount or a date is a document, often printed without separators
+    groups = _digit_groups(query)
+    # A long number without cents is a document, often printed without separators
     whole = "".join(groups)
-    accepted = [groups, [whole]] if len(whole) >= _DOCUMENT_DIGITS else [groups]
+    is_document = len(whole) >= _DOCUMENT_DIGITS and "," not in query
+    accepted = [groups, [whole]] if is_document else [groups]
     return [
         (first, last)
         for first, last in found
-        if _DIGITS_RE.findall(folded[first : last + 1]) in accepted
+        if _digit_groups(folded[first : last + 1]) in accepted
         and not (query[0].isdigit() and folded[max(first - 1, 0) : first].isdigit())
         and not (query[-1].isdigit() and folded[last + 1 : last + 2].isdigit())
     ]
+
+
+def _digit_groups(text: str) -> list[str]:
+    """Return the numbers of a text. The dots of thousands are optional: `8.078` is `8078`."""
+    return _DIGITS_RE.findall(_THOUSANDS_RE.sub("", text))
 
 
 def _has_all(text: str, words: list[str]) -> bool:

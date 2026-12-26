@@ -35,7 +35,7 @@ from anypdf2md.backends.text_layer import (
 from anypdf2md.page_markers import page_marker
 from anypdf2md.pdf_pages import filled_fields, is_blank, render
 from anypdf2md.postprocess.active_content import escape_plain_text
-from anypdf2md.running_copies import is_copy
+from anypdf2md.running_copies import has_amount, is_copy
 
 _MIN_TEXT_LAYER = 20
 _LARGE_TABLE_AREA = 0.1
@@ -100,7 +100,7 @@ class MissingContentRecovery:
                 self._restore_running_text(
                     layers.repeated(minimum=2),
                     last_page,
-                    _SAME_TEXT if trust_text_layer else _SAME_OCR,
+                    is_scan=not trust_text_layer,
                 )
             known: Mapping[int, list[Line]] = {}
             if trust_text_layer:
@@ -226,7 +226,8 @@ class MissingContentRecovery:
                 'Use the document type "general" to keep it.'
             )
 
-    def _restore_running_text(self, repeated: set[str], last_page: int, limit: float) -> None:
+    def _restore_running_text(self, repeated: set[str], last_page: int, *, is_scan: bool) -> None:
+        limit = _SAME_OCR if is_scan else _SAME_TEXT
         running = [
             block
             for block in self._blocks
@@ -236,7 +237,6 @@ class MissingContentRecovery:
                 or (block.kind in _ASIDE_TYPES and is_evidence(block.texts[0]))
             )
         ]
-        page_count = max((block.page for block in self._blocks), default=0)
         texts = [_LINK_RE.sub(r"\1", block.texts[0]).strip() for block in running]
         for block, text in zip(running, texts, strict=True):
             # The first header may be the only place with the title, and the last footer with a
@@ -246,11 +246,11 @@ class MissingContentRecovery:
                 other
                 for x, other in zip(running, texts, strict=True)
                 if x.page != block.page
-                and not (
-                    # OCR may misread a number, but another signature must not be lost
-                    is_evidence(text)
-                    and shape_of(other) == shape_of(text)
-                    and not is_copy(other, text, block.page - x.page, page_count)
+                and (
+                    # The text layer of the PDF tells it better, when there is one
+                    not (is_scan and (is_evidence(text) or has_amount(text)))
+                    # Another signature or amount must stay, even if OCR only misread a letter
+                    or (x.page > block.page and is_copy(text, other, x.page - block.page))
                 )
             )
             if len(_plain(text)) < 4:

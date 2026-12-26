@@ -154,7 +154,7 @@ def test_scan_keeps_a_changed_signature() -> None:
     texts = ["Signed by JANE ROE 12/05/2024", "Signed by JANE ROE 13/05/2024", "Page 3"]
     blocks = [Block(n, "footer", FOOTER, (text,)) for n, text in enumerate(texts, 1)]
     recovery = MissingContentRecovery("", blocks, Path())
-    recovery._restore_running_text(set(), 3, 0.8)
+    recovery._restore_running_text(set(), 3, is_scan=True)
     assert [item.text for item in recovery._insertions][:2] == texts[:2]
 
 
@@ -167,3 +167,30 @@ def test_missing_value_of_a_form_field_is_reported(tmp_path: Path) -> None:
         recovery.run(pdf, [1], trust_text_layer=False, running_text=True)
     report = next(x for x in recovery.warnings if "form field" in x)
     assert "Lot 42" in report and "Jane Roe" not in report
+
+
+def test_scan_keeps_each_signer_and_the_last_copy_of_each() -> None:
+    text = "Documento assinado eletronicamente por {}, Juiz de Direito, em 02/02/2024"
+    names = ["ANA SILVA LIMA", "ANA SILVA LIMA", "ANA SILVA LEMOS", ""]
+    blocks = [Block(n, "footer", FOOTER, (text.format(x),)) for n, x in enumerate(names, 1) if x]
+    recovery = MissingContentRecovery("", blocks, Path())
+    recovery._restore_running_text(set(), 4, is_scan=True)
+    assert [(x.page, "LEMOS" in x.text) for x in recovery._insertions] == [(2, False), (3, True)]
+
+
+def test_scan_keeps_receipts_with_other_amounts() -> None:
+    texts = [f"Recibo 881{n} no valor de R$ {n}.500,00" for n in range(1, 4)]
+    blocks = [Block(n, "footer", FOOTER, (text,)) for n, text in enumerate(texts, 1)]
+    recovery = MissingContentRecovery("", blocks, Path())
+    recovery._restore_running_text(set(), 3, is_scan=True)
+    assert [item.text for item in recovery._insertions] == texts
+
+
+def test_damaged_copies_of_a_signature_are_not_kept_when_the_pdf_has_text() -> None:
+    texts = [
+        f"Assinado eletronicamente por: JANE ROE - 25/03/2020 15:15:17 Pág. {n}" for n in (1, 2)
+    ]
+    blocks = [Block(1, "footer", FOOTER, (texts[0][2:],)), Block(2, "footer", FOOTER, (texts[1],))]
+    recovery = MissingContentRecovery("", blocks, Path())
+    recovery._restore_running_text(set(), 2, is_scan=False)
+    assert [item.page for item in recovery._insertions] == [2]

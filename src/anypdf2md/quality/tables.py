@@ -107,7 +107,7 @@ class TableQualityChecker:
 
         col_counts = [self._count_md_cells(ln) for ln in lines]
         expected = col_counts[0]
-        if expected < 2 or any(c != expected for c in col_counts):
+        if any(c != expected for c in col_counts):
             issues.append(
                 QualityIssue(
                     code="TABLE_COLUMN_MISMATCH",

@@ -5,7 +5,7 @@ title: "anypdf2md: local-first PDF to Markdown and HTML converter"
 authors:
   - given-names: Gabriel
     family-names: Lopes Bastos
-version: 0.1.0
+version: 0.1.1
 license: AGPL-3.0-or-later
 repository-code: https://github.com/G4brielLB/anypdf2md
 keywords:

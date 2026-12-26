@@ -13,9 +13,11 @@ import pytest
 from anypdf2md.config.settings import MetadataConfig
 from anypdf2md.domain.models import Document, Metadata, Section
 from anypdf2md.metadata import CrossRefDoiMetadataExtractor, LocalAcademicMetadataExtractor
+from anypdf2md.metadata.author_names import family_name_first, split_authors
 from anypdf2md.metadata.general import GeneralMetadataExtractor
 from anypdf2md.metadata.published_year import find_published_year
 from anypdf2md.quality import FrontmatterQualityChecker
+from anypdf2md.text_patterns import find_own_doi
 
 
 def test_local_extractor_extracts_title_authors_abstract_keywords_and_doi() -> None:
@@ -44,7 +46,7 @@ def test_local_extractor_extracts_title_authors_abstract_keywords_and_doi() -> N
 
     meta = LocalAcademicMetadataExtractor().extract(doc)
     assert meta.title == "Depth-Aware Concealed Crop Detection in Dense Scenes"
-    assert meta.authors == ["Liqiong Wang", "Jinyu Yang", "Feng Zheng"]
+    assert meta.authors == ["Wang, Liqiong", "Yang, Jinyu", "Zheng, Feng"]
     assert "Concealed Crop Detection" in meta.abstract
     assert meta.keywords == ["concealed object detection", "smart agriculture", "RGB-D"]
     assert meta.doi == "10.1109/CVPR52733.2024.01628"
@@ -84,7 +86,10 @@ def test_crossref_extractor_enriches_metadata_sending_only_doi() -> None:
     doc = Document(
         source_pdf=Path("paper.pdf"),
         backend_name="mineru",
-        markdown="Secret PDF body that must never leave the machine.",
+        markdown=(
+            "# Optimization of Conditional\nValue-at-Risk\n\n"
+            "Secret PDF body that must never leave the machine."
+        ),
         metadata=Metadata(doi="10.21314/jor.2000.038"),
     )
 
@@ -146,13 +151,13 @@ def test_crossref_extractor_skips_when_disabled() -> None:
     [
         (
             "Albert Gu\u2217and Tri Dao\u2217\n\nMachine Learning Department",
-            ["Albert Gu", "Tri Dao"],
+            ["Gu, Albert", "Dao, Tri"],
         ),
         (
             "**Tim Dettmers**<sup>\u2217</sup>\n\n**Artidoro Pagnoni**\u2217\n\n"
             "**Ari Holtzman**\n\n"
             "University of Washington {tim,ari}@cs.washington.edu",
-            ["Tim Dettmers", "Artidoro Pagnoni", "Ari Holtzman"],
+            ["Dettmers, Tim", "Pagnoni, Artidoro", "Holtzman, Ari"],
         ),
         (
             "**Albert Q. Jiang, Diego de las Casas, Lélio Renard Lavaud, Teven Le Scao, "
@@ -161,7 +166,10 @@ def test_crossref_extractor_skips_when_disabled() -> None:
             ["Albert Q. Jiang", "Diego de las Casas", "Lélio Renard Lavaud", "Teven Le Scao"]
             + [f"Person{c} Name{c}" for c in "ABCDEFGHIJKLMNOP"],
         ),
-        ("Alice Smith1, Bob Jones2 and Carol Lee$^{3}$", ["Alice Smith", "Bob Jones", "Carol Lee"]),
+        (
+            "Alice Smith1, Bob Jones2 and Carol Lee$^{3}$",
+            ["Smith, Alice", "Jones, Bob", "Lee, Carol"],
+        ),
         (
             r"**Ana Lima** \***, Rui Costa** \***, Maria de Souza**",
             ["Ana Lima", "Rui Costa", "Maria de Souza"],
@@ -169,12 +177,12 @@ def test_crossref_extractor_skips_when_disabled() -> None:
         (
             "Ana Lima, Senior Member, IEEE, Rui Costa, Graduate Student Member, IEEE, "
             "and Eva Reis, Life Fellow, IEEE",
-            ["Ana Lima", "Rui Costa", "Eva Reis"],
+            ["Lima, Ana", "Costa, Rui", "Reis, Eva"],
         ),
         (
             "**Ana Lima**\u2217 Some Lab ana@lab.org\n\n**Łukasz Kaiser**<sup>\u2217</sup> "
             "Some Lab lukasz@lab.org\n\n**Rui Costa**\u2217 \u2021 rui@mail.org",
-            ["Ana Lima", "Łukasz Kaiser", "Rui Costa"],
+            ["Lima, Ana", "Kaiser, Łukasz", "Costa, Rui"],
         ),
         ("We present a new method, which is fast, and works well on all tasks.", []),
     ],
@@ -242,3 +250,160 @@ def test_abstract_has_no_footnotes_or_tags() -> None:
     )
     doc = Document(Path("paper.pdf"), "mineru", markdown)
     assert LocalAcademicMetadataExtractor().extract(doc).abstract == "We use H2O when a < b."
+
+
+@pytest.mark.parametrize(
+    ("authors", "expected"),
+    [
+        (["Albert Q. Jiang", "R. T. Rockafellar"], ["Jiang, Albert Q.", "Rockafellar, R. T."]),
+        (["Lima, Ana", "Rui Costa"], ["Lima, Ana", "Costa, Rui"]),
+        # The family name may be one word or two: one doubt keeps the whole list as printed
+        (["Rui Costa", "Gabriel García Márquez"], ["Rui Costa", "Gabriel García Márquez"]),
+        (["Maria de Souza"], ["Maria de Souza"]),
+        (["José Neto"], ["José Neto"]),
+        (["Lee K."], ["Lee K."]),
+        (["OpenAI"], ["OpenAI"]),
+        (["Texas Instruments"], ["Texas Instruments"]),
+        (["Banco Central"], ["Banco Central"]),
+        ([], []),
+    ],
+)
+def test_family_name_comes_first_only_when_it_is_certain(
+    authors: list[str], expected: list[str]
+) -> None:
+    assert family_name_first(authors) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Wang, Liqiong; Yang, Jinyu", ["Wang, Liqiong", "Yang, Jinyu"]),
+        ("Wang, Liqiong and Yang, Jinyu", ["Wang, Liqiong", "Yang, Jinyu"]),
+        ("Silva, Ana", ["Silva, Ana"]),
+        ("Liqiong Wang, Jinyu Yang and Feng Zheng", ["Liqiong Wang", "Jinyu Yang", "Feng Zheng"]),
+        ("Ana Lima, Rui Costa", ["Ana Lima", "Rui Costa"]),
+        ("Ana Lima; Rui Costa;", ["Ana Lima", "Rui Costa"]),
+        ("Administrador", []),
+        ("", []),
+    ],
+)
+def test_comma_inside_a_name_does_not_split_it(raw: str, expected: list[str]) -> None:
+    assert split_authors(raw) == expected
+
+
+@pytest.mark.parametrize("heading", ["## References", "**Referências**", "# 7. Bibliography"])
+def test_doi_of_a_cited_work_is_not_taken(heading: str) -> None:
+    body = "# A Sufficiently Long Paper Title\n\nText.\n\n"
+    cited = f"{heading}\n\n[1] Other work. https://doi.org/10.1000/cited\n"
+    for markdown in (body + cited, body + "word " * 3000 + "\n\n" + cited):
+        doc = Document(source_pdf=Path("paper.pdf"), backend_name="mineru", markdown=markdown)
+        meta = LocalAcademicMetadataExtractor().extract(doc)
+        assert (meta.doi, meta.url) == ("", "")
+
+
+def _look_up(document: Document, message: dict[str, object]) -> Metadata:
+    with patch.object(
+        CrossRefDoiMetadataExtractor, "_fetch_crossref", return_value={"message": message}
+    ):
+        return CrossRefDoiMetadataExtractor(MetadataConfig(fetch_doi=True)).extract(document)
+
+
+def _paper(title: str, markdown: str) -> Document:
+    return Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown=markdown,
+        metadata=Metadata(
+            title=title,
+            authors=["Lima, Ana"],
+            year=2024,
+            doi="10.1000/x",
+            url="https://doi.org/10.1000/x",
+        ),
+    )
+
+
+@pytest.mark.parametrize("registered", ["Monocular Depth Estimation in the Wild", "Editorial", ""])
+def test_doi_of_another_work_does_not_replace_the_metadata(registered: str) -> None:
+    doc = _paper("Counting Crops from Drones", "# Counting Crops from Drones\n\nEditorial text.")
+    message: dict[str, object] = {
+        "title": [registered],
+        "author": [{"family": "Other", "given": "Person"}],
+        "issued": {"date-parts": [[1999]]},
+    }
+    meta = _look_up(doc, message)
+
+    assert (meta.title, meta.authors, meta.year) == (
+        "Counting Crops from Drones",
+        ["Lima, Ana"],
+        2024,
+    )
+    assert (meta.doi, meta.url) == ("", "")
+    assert len(doc.warnings) == 1
+    assert "10.1000/x" in doc.warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("title", "markdown", "message"),
+    [
+        # The PDF has a wrong title inside it, but the right one is printed
+        (
+            "untitled-3",
+            "# Detecção de Plantas\nem Imagens Aéreas",
+            {"title": ["Detecção de plantas em imagens aéreas"]},
+        ),
+        ("Counting Crops from Drones", "Body", {"title": ["Counting <i>Crops</i> from Drones."]}),
+        (
+            "Contagem de Plantas",
+            "Body",
+            {"title": ["X"], "original-title": ["Contagem de plantas"]},
+        ),
+        ("Editorial", "Body", {"title": ["Editorial"]}),
+    ],
+)
+def test_doi_with_the_same_title_is_accepted(
+    title: str, markdown: str, message: dict[str, object]
+) -> None:
+    doc = _paper(title, markdown)
+    meta = _look_up(doc, message | {"issued": {"date-parts": [[2021]]}})
+    assert (meta.year, meta.doi, doc.warnings) == (2021, "10.1000/x", [])
+
+
+def test_title_inside_a_citation_does_not_confirm_the_doi() -> None:
+    doc = _paper(
+        "Treatment Guidelines",
+        "# Treatment Guidelines\n\nGoldhirsch A, et al. Personalizing the treatment of women. "
+        "Ann Oncol 2013. doi: 10.1000/x",
+    )
+    meta = _look_up(doc, {"title": ["Personalizing the treatment of women"]})
+    assert (meta.title, meta.doi) == ("Treatment Guidelines", "")
+
+
+@pytest.mark.parametrize("page", ["full", "abstract", "pdf"])
+def test_doi_does_not_keep_the_page_of_the_publisher(page: str) -> None:
+    assert find_own_doi(f"https://x.org/articles/10.3389/fpls.2017.01190/{page})") == (
+        "10.3389/fpls.2017.01190"
+    )
+
+
+def test_doi_in_the_page_header_is_read_from_the_pdf() -> None:
+    doc = Document(source_pdf=Path("paper.pdf"), backend_name="mineru", markdown="# Title\n\nText.")
+    header = "DOI: 10.1590/2179-8966/2020/50341| ISSN: 2179-8966\r\nTitle\r\n"
+    with patch("anypdf2md.metadata.local.read_first_page", return_value=header):
+        assert LocalAcademicMetadataExtractor().extract(doc).doi == "10.1590/2179-8966/2020/50341"
+
+
+@pytest.mark.parametrize(
+    "embedded",
+    ["219.pmd", "V36N2a05.indd", "RSP_46_3.indb", "D:\\JOURNAL 2013 - 28 de ou", "Layout 1"],
+)
+def test_file_name_of_the_publisher_is_not_the_title(embedded: str) -> None:
+    title = "Produtividade do milho"
+    doc = Document(
+        source_pdf=Path("paper.pdf"),
+        backend_name="mineru",
+        markdown=f"# {title}(<sup>1</sup>)\n\nText.",
+        sections=[Section(title=f"{title}(<sup>1</sup>)", level=1, page_number=1)],
+        metadata=Metadata(title=embedded),
+    )
+    assert LocalAcademicMetadataExtractor().extract(doc).title == title

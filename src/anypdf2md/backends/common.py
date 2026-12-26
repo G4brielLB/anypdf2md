@@ -10,7 +10,8 @@ from typing import Any
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Figure, Metadata, Page, Section, Table
-from anypdf2md.text_patterns import DOI_RE, HEADING_RE, MATH_RE
+from anypdf2md.metadata.author_names import split_authors
+from anypdf2md.text_patterns import HEADING_RE, MATH_RE, find_own_doi
 
 # No word boundaries: dates come as "D:20240501..." and file names as "paper2024v2"
 _EMBEDDED_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
@@ -184,11 +185,7 @@ def extract_basic_metadata(
         raw_meta: Any = reader.metadata or {}
         pdf_title = str(raw_meta.get("/Title") or "").strip()
         raw_author = str(raw_meta.get("/Author") or "").strip()
-        authors = [
-            a.strip()
-            for a in re.split(r"[;,]|\s+and\s+", raw_author, flags=re.IGNORECASE)
-            if a.strip()
-        ]
+        authors = split_authors(raw_author)
         raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
         if _MARKUP_RE.search(raw_keywords):
             raw_keywords = ""  # Some archives store a whole XML record here
@@ -207,14 +204,12 @@ def extract_basic_metadata(
             year = int(stem_match.group(1))
 
     title = pdf_title or (sections[0].title if sections else pdf_path.stem)
-    doi_match = DOI_RE.search(markdown[:5000])
-    doi = doi_match.group(1).rstrip(".,;)") if doi_match else ""
     metadata = Metadata(
         title=title,
         authors=authors,
         year=year,
         year_is_guess=year_is_guess,
-        doi=doi,
+        doi=find_own_doi(markdown),
         keywords=keywords,
     )
     return metadata, page_count

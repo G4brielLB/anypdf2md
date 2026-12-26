@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
+from difflib import SequenceMatcher
+from html import unescape
 from typing import Any
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -11,8 +14,12 @@ from urllib.request import Request, urlopen
 from anypdf2md import __version__
 from anypdf2md.config.settings import MetadataConfig
 from anypdf2md.domain.models import Document, Metadata
+from anypdf2md.text_patterns import front_matter
 
 _JATS_TAG_RE = re.compile(r"<[^>]+>")
+# A shorter title, such as "Editorial", can be on the first page of any paper
+_MIN_TITLE_LETTERS = 15
+_SAME_TITLE_RATIO = 0.85
 
 
 class CrossRefDoiMetadataExtractor:
@@ -42,8 +49,56 @@ class CrossRefDoiMetadataExtractor:
         if not isinstance(message, dict):
             return meta
 
+        if not self._is_same_work(document, message):
+            self._reject_doi(document, message)
+            return meta
+
         self._merge_crossref_fields(meta, message)
         return meta
+
+    @classmethod
+    def _is_same_work(cls, document: Document, message: dict[str, Any]) -> bool:
+        """Whether a title registered for the DOI is the title of this document.
+
+        The first DOI in a paper may be of a work it cites. A citation also prints the title, but
+        after the authors, so the title only counts at the start of a line.
+        """
+        local_title = _letters(document.metadata.title)
+        lines = front_matter(document.markdown).splitlines()
+        openings = [_letters(" ".join(lines[start:])) for start in range(len(lines))]
+        for title in cls._registered_titles(message):
+            registered = _letters(title)
+            if not registered:
+                continue
+            is_long = len(registered) >= _MIN_TITLE_LETTERS
+            if is_long and any(opening.startswith(registered) for opening in openings):
+                return True
+            if SequenceMatcher(None, registered, local_title).ratio() >= _SAME_TITLE_RATIO:
+                return True
+        return False
+
+    @staticmethod
+    def _registered_titles(message: dict[str, Any]) -> list[str]:
+        titles: list[str] = []
+        for key in ("title", "original-title"):
+            values = message.get(key)
+            if isinstance(values, list):
+                titles.extend(value for value in values if isinstance(value, str))
+        return titles
+
+    @classmethod
+    def _reject_doi(cls, document: Document, message: dict[str, Any]) -> None:
+        meta = document.metadata
+        doi = meta.doi.strip()
+        registered = next(iter(cls._registered_titles(message)), "")
+        title = re.sub(r"\s+", " ", registered).strip() or "a work without a title"
+        document.warnings.append(
+            f"The DOI '{doi}' was not used: CrossRef has it as '{title}', which does not match "
+            "this document. Check the title, authors, and year."
+        )
+        meta.doi = ""
+        if meta.url == f"https://doi.org/{doi}":
+            meta.url = ""
 
     def _fetch_crossref(self, doi: str) -> dict[str, Any] | None:
         encoded_doi = quote(doi, safe="")
@@ -126,3 +181,9 @@ class CrossRefDoiMetadataExtractor:
             ):
                 return date_parts[0][0]
         return None
+
+
+def _letters(text: str) -> str:
+    """Reduce a title to its letters and digits, so accents, spacing, and markup do not matter."""
+    plain = unicodedata.normalize("NFKD", unescape(_JATS_TAG_RE.sub("", text)))
+    return "".join(char for char in plain.casefold() if char.isalnum())

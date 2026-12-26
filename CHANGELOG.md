@@ -4,6 +4,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 
 ## [Unreleased]
 
+## [0.1.1] - Unreleased
+
+### Fixed
+
+- The DOI of a cited work is no longer taken as the DOI of the paper. It is only read from the opening of the paper, before the references, and the CrossRef data is only used when its title matches the document. Otherwise the local data is kept, the DOI is left out, and the report warns about it.
+- The DOI is also read from the header and footer of the first page, where many journals print it.
+- A DOI linked as `.../full` or `.../abstract` is looked up without that ending.
+- A file name left in the PDF by the publisher, such as `219.pmd` or `V36N2a05.indd`, is no longer used as the title.
+- Author names from the PDF now use the CrossRef format, `Family, Given`. When any name could be split in two ways, such as "Gabriel García Márquez", the whole list stays as printed. Names of institutions are also kept, when they have a common word such as "Bank" or "Ministério".
+- "Wang, Liqiong; Yang, Jinyu" in the author field of a PDF is read as two authors, not four.
+- A table with only one column is no longer reported as an error.
+
 ## [0.1.0] - 2026-12-25
 
 First public version.

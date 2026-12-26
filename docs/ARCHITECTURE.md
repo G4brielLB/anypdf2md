@@ -46,7 +46,7 @@ flowchart LR
 
 1. **No PDF content egress by default**: PDFs, text, and rendered page images only leave the machine if the user opts in to an external LLM API.
 2. **Local LLM guard**: `OpenAICompatibleClient.ensure_privacy()` refuses any non-local endpoint (`localhost`, `127.0.0.1`, `::1`) unless `llm.allow_remote_host = true` is explicitly configured. External APIs also require an explicit model, HTTPS when a key is set, and are recorded in the conversion report.
-3. **DOI-only optional lookup**: `CrossRefDoiMetadataExtractor` transmits only the URL-encoded DOI string and degrades gracefully when offline.
+3. **DOI-only optional lookup**: `CrossRefDoiMetadataExtractor` transmits only the URL-encoded DOI string and degrades gracefully when offline. The answer is only used when its title matches the document, because the DOI may be of a cited work.
 4. **No proxy for local LLM traffic**: requests to local endpoints bypass `http_proxy` and system proxy settings.
 
 ## Untrusted Input

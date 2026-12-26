@@ -240,3 +240,11 @@ def test_conversion_report_lists_issues_by_page_and_flagged_review_pages(
     assert "## Pages Flagged for Selective Review (`--review`)" in report
     assert "| 2 | 400 | 0.60 | tables, figures, low-confidence (0.60), 1 issue(s) |" in report
     assert any(i.severity == IssueSeverity.ERROR for i in result.issues)
+
+
+def test_table_with_one_column_is_valid() -> None:
+    table = Table(table_id="table_1", page_number=1, markdown="| Steps |\n|---|\n| Read |")
+    doc = Document(
+        source_pdf=Path("paper.pdf"), backend_name="mineru", markdown="body", tables=[table]
+    )
+    assert TableQualityChecker().check(doc) == []

@@ -12,6 +12,15 @@ _GENERIC_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Left by the program that made the PDF: "219.pmd", "V36N2a05.indd", "D:\\Journal\\May", "Layout 1"
+_FILE_TITLE_RE = re.compile(
+    r".*\.(?:pdf|docx?|odt|rtf|tex|ind[db]|pmd|p65|qx[dp])|[a-z]:\\.*|layout\s*\d*",
+    re.IGNORECASE,
+)
+
+# The mark of a footnote about funding or authorship: "Soil and Maize(<sup>1</sup>)"
+_FOOTNOTE_MARK_RE = re.compile(r"\s*\(?<sup>[^<]*</sup>\)?\s*$")
+
 # A heading further down opens a section, it does not name the document
 _OPENING_LENGTH = 800
 _NOT_A_TITLE_RE = re.compile(
@@ -58,13 +67,13 @@ def _needs_better_title(current_title: str, pdf_stem: str) -> bool:
         return True
     if _GENERIC_TITLE_RE.match(cleaned):
         return True
-    return cleaned.lower().endswith((".pdf", ".doc", ".docx", ".tex"))
+    return _FILE_TITLE_RE.fullmatch(cleaned) is not None
 
 
 def _title_from_sections(document: Document) -> str:
     skip_titles = {"abstract", "introduction", "resumo", "contents", "table of contents"}
     for sec in document.sections[:5]:
-        candidate = sec.title.strip()
+        candidate = _FOOTNOTE_MARK_RE.sub("", sec.title.strip())
         if (
             len(candidate) >= 10
             and candidate.lower().rstrip(".:") not in skip_titles

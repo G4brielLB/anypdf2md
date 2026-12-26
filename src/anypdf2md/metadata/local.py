@@ -6,9 +6,10 @@ import re
 from pathlib import Path
 
 from anypdf2md.domain.models import Document, Metadata
+from anypdf2md.metadata.author_names import family_name_first
 from anypdf2md.metadata.published_year import find_published_year, read_first_page
 from anypdf2md.metadata.title import resolve_title
-from anypdf2md.text_patterns import DOI_RE, YEAR_RE
+from anypdf2md.text_patterns import YEAR_RE, find_own_doi
 
 _KEYWORDS_RE = re.compile(
     r"^(?:\*\*|__)?(?:Keywords?|Key\s+words?|Index\s+Terms|Palavras-chave)"
@@ -63,7 +64,8 @@ class LocalAcademicMetadataExtractor:
         meta.title = resolve_title(document)
 
         if not meta.doi:
-            doi = self._extract_doi(md)
+            # Many journals print it in the header or footer, which is not in the Markdown
+            doi = find_own_doi(md) or find_own_doi(read_first_page(document.source_pdf))
             if doi:
                 meta.doi = doi
                 if not meta.url:
@@ -79,6 +81,7 @@ class LocalAcademicMetadataExtractor:
 
         if not meta.authors:
             meta.authors = self._extract_authors(md)
+        meta.authors = family_name_first(meta.authors)
 
         if meta.year_is_guess:
             year = self._find_better_year(document.source_pdf)
@@ -88,17 +91,6 @@ class LocalAcademicMetadataExtractor:
             meta.year = self._extract_year(md, document.source_pdf.stem)
 
         return meta
-
-    @staticmethod
-    def _extract_doi(markdown: str) -> str:
-        # Search front matter first, then tail (some journals put DOI on the last page)
-        head = markdown[:6000]
-        tail = markdown[-3000:] if len(markdown) > 6000 else ""
-        for region in (head, tail):
-            match = DOI_RE.search(region)
-            if match:
-                return match.group(1).rstrip(".,;)]}")
-        return ""
 
     @classmethod
     def _extract_abstract(cls, markdown: str) -> str:

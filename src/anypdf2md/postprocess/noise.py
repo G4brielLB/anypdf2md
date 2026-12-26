@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pypdfium2 import PdfiumError
 
-from anypdf2md.backends.text_layer import TextLayers, is_at_edge, join_words
+from anypdf2md.backends.text_layer import Line, TextLayers, is_at_edge, join_words
 from anypdf2md.domain.models import Document
 from anypdf2md.page_markers import (
     empty_marked_pages,
@@ -54,6 +54,8 @@ _WATERMARK_PATTERNS: tuple[re.Pattern[str], ...] = (
 _PAGE_NUMBER_RE = re.compile(r"^\d{1,5}$")
 _MIN_REPEATS = 3
 _MAX_LENGTH = 90
+_NEAR_EDGE = 0.25  # Share of the page height
+_PLACES = 200  # Positions that differ by less than 1/200 of the page are the same
 # Tables, lists, quotes, formulas, images, and HTML
 _NOT_RUNNING_PREFIXES = ("|", "-", "*", ">", "$", "!", "<")
 _DOCVORTEX_FOOTNOTE_RE = re.compile(
@@ -185,15 +187,34 @@ class AcademicNoisePostProcessor:
 
 
 def _edge_texts(pdf_path: Path) -> dict[int, str]:
-    """Return what each page prints at its top and bottom. Nothing is known about a scan."""
+    """Return the letters of what each page prints at its top and bottom.
+
+    A tall logo can push a header down. It is then in the same place on most pages. Nothing is
+    known about a scan.
+    """
     try:
         lines = TextLayers(pdf_path).lines
     except (OSError, PdfiumError):
         return {}
+    joined = {page: join_words(found) for page, found in lines.items()}
+    places = Counter(place for found in joined.values() for place in {*map(_place, found)})
     return {
-        page: "\n".join(_letters(x.text) for x in join_words([x for x in found if is_at_edge(x)]))
-        for page, found in lines.items()
+        page: "\n".join(
+            _letters(line.text)
+            for line in found
+            if is_at_edge(line) or (_is_near_edge(line) and places[_place(line)] * 2 >= len(joined))
+        )
+        for page, found in joined.items()
     }
+
+
+def _place(line: Line) -> tuple[str, int, int]:
+    left, top, _, _ = line.box
+    return _letters(line.text), round(left * _PLACES), round(top * _PLACES)
+
+
+def _is_near_edge(line: Line) -> bool:
+    return line.box[1] < _NEAR_EDGE or line.box[3] > 1 - _NEAR_EDGE
 
 
 def _letters(text: str) -> str:

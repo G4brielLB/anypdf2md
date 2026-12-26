@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from test_running_lines import _last, _pdf
 
+from anypdf2md.backends.text_layer import Line
 from anypdf2md.domain.models import Document
 from anypdf2md.postprocess import AcademicNoisePostProcessor
 from anypdf2md.running_copies import is_copy, is_only_counter
@@ -87,3 +90,14 @@ def test_repeated_line_is_dropped_only_at_the_edge_and_its_last_copy_stays(tmp_p
     assert result.endswith("Court of Justice of the State")
     clause = "The tenant pays all the fees"
     assert _clean(pdf, [f"{page}\n\n{clause}" for page in pages]).count(clause) == 4
+
+
+def test_header_below_a_tall_logo_is_dropped_but_a_clause_in_the_middle_is_not() -> None:
+    def layers(top: float) -> SimpleNamespace:
+        line = Line("Public Prosecution Office", (0.4, top, 0.6, top + 0.01))
+        return SimpleNamespace(lines={n: [line] for n in range(1, 5)})
+
+    pages = [f"Public Prosecution Office\n\nBody of the page {n}" for n in range(1, 5)]
+    for top, copies in ((0.22, 1), (0.5, 4)):
+        with patch("anypdf2md.postprocess.noise.TextLayers", return_value=layers(top)):
+            assert _clean(Path("a.pdf"), pages).count("Public Prosecution Office") == copies

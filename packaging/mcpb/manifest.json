@@ -1,0 +1,87 @@
+{
+  "manifest_version": "0.4",
+  "name": "anypdf2md",
+  "display_name": "AnyPDF2MD",
+  "version": "0.0.0",
+  "description": "Converts long PDFs on this computer and lets Claude read them in parts, with page numbers.",
+  "long_description": "Converts contracts, court decisions, papers, and scans into text, and gives Claude only the parts that it needs, with page numbers to cite and warnings about what to check.\n\n**The conversion runs on this computer, but the text and images that Claude reads are sent to Anthropic as part of the conversation**, as with a file that you attach. Check whether you may do that with a confidential document.\n\nOn first use, Claude asks for your permission to download MinerU, the program that reads the PDFs, and its AI models (about 0.6 GB).\n\nNot affiliated with Anthropic or MinerU.",
+  "author": {
+    "name": "anypdf2md contributors",
+    "url": "https://github.com/G4brielLB/anypdf2md"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/G4brielLB/anypdf2md.git"
+  },
+  "homepage": "https://github.com/G4brielLB/anypdf2md",
+  "documentation": "https://github.com/G4brielLB/anypdf2md/blob/main/docs/claude-desktop.md",
+  "support": "https://github.com/G4brielLB/anypdf2md/issues",
+  "icon": "icon.png",
+  "license": "AGPL-3.0-or-later",
+  "keywords": ["pdf", "ocr", "markdown", "legal", "contracts", "papers"],
+  "privacy_policies": [
+    "https://github.com/G4brielLB/anypdf2md/blob/main/SECURITY.md",
+    "https://www.crossref.org/operations-and-sustainability/privacy/"
+  ],
+  "server": {
+    "type": "uv",
+    "entry_point": "server/main.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--frozen", "--no-dev", "--directory", "${__dirname}", "server/main.py"],
+      "env": {
+        "PYTHONUTF8": "1",
+        "ANYPDF2MD_OUTPUT_DIR": "${user_config.output_dir}",
+        "ANYPDF2MD_ENGINE_DIR": "${user_config.engine_dir}",
+        "ANYPDF2MD_GENERAL_DOCUMENTS": "${user_config.general_documents}",
+        "ANYPDF2MD_FETCH_DOI": "${user_config.fetch_doi}"
+      }
+    }
+  },
+  "tools": [
+    { "name": "get_status", "description": "Tells whether PDFs can be converted, and how the setup is going" },
+    { "name": "start_setup", "description": "Installs the program that reads the PDFs, after you agree" },
+    { "name": "convert_pdf", "description": "Starts converting a PDF of this computer" },
+    { "name": "check_conversion", "description": "Shows the progress of a conversion and its warnings" },
+    { "name": "stop_conversion", "description": "Cancels a conversion" },
+    { "name": "list_documents", "description": "Lists the PDFs that were already converted" },
+    { "name": "get_outline", "description": "Shows the headings, pages, and warnings of a document" },
+    { "name": "read_pages", "description": "Reads the text of some pages" },
+    { "name": "read_section", "description": "Reads one section" },
+    { "name": "search_document", "description": "Finds words or phrases, with their pages" },
+    { "name": "view_page", "description": "Shows a page of the original PDF as an image" },
+    { "name": "view_figure", "description": "Shows a picture of the document" }
+  ],
+  "compatibility": {
+    "platforms": ["win32", "darwin"],
+    "runtimes": { "python": ">=3.12,<3.13" }
+  },
+  "user_config": {
+    "output_dir": {
+      "type": "directory",
+      "title": "Folder of the converted documents (Pasta dos documentos convertidos)",
+      "description": "Leave it empty to use the folder anypdf2md inside your user folder. A folder synced by OneDrive sends the documents to Microsoft. | Deixe vazio para usar a pasta anypdf2md dentro da sua pasta de usuário. Uma pasta sincronizada pelo OneDrive envia os documentos para a Microsoft.",
+      "required": false
+    },
+    "general_documents": {
+      "type": "boolean",
+      "title": "Legal and general documents (Documentos jurídicos e gerais)",
+      "description": "Turn it off only if you convert mainly scientific papers. | Desligue só se você converte principalmente artigos científicos.",
+      "default": true,
+      "required": false
+    },
+    "fetch_doi": {
+      "type": "boolean",
+      "title": "Look up scientific papers online (Buscar dados de artigos científicos)",
+      "description": "Sends only the DOI of a paper to CrossRef, never its content. Not used for legal and general documents. | Envia só o DOI do artigo ao CrossRef, nunca o conteúdo. Não é usado em documentos jurídicos e gerais.",
+      "default": true,
+      "required": false
+    },
+    "engine_dir": {
+      "type": "directory",
+      "title": "Folder of the PDF reader (Pasta do leitor de PDF)",
+      "description": "Leave it empty, unless the main drive has little space. | Deixe vazio, a não ser que falte espaço no disco principal.",
+      "required": false
+    }
+  }
+}

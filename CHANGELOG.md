@@ -10,6 +10,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - The MCP server can install MinerU and its models in a separate folder, after the user agrees to the download, and conversions with MinerU or Docling never download anything there.
 - Bundle for Claude Desktop (`.mcpb`), which installs the MCP server without a terminal, and a guide for it in English and Portuguese.
 - `meta.json` records the warnings by page, the settings that can change the text, and the version used.
+- Plain text pages of digital PDFs are read with MinerU's light `flash` tier, and only the other pages use the full tier. Pages with form fields, notes, or stamps, with hidden text, or where the light tier changes the order of the text go to the full tier. If the place of any page is not certain, the full tier reads the whole PDF. Its heading marks are corrected: pieces of sentences and page headers lose the mark, and numbered titles get it. By default (`mineru_fast_plain_pages = "auto"`) this is only used when MinerU has no GPU, or when the PDF does not fit in the memory at once. Use `"on"` or `"off"` to decide yourself.
 
 ### Fixed
 
@@ -18,6 +19,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - A line of the PDF that looks like a page marker no longer changes the page numbers, and is reported.
 - A page whose whole text continues a paragraph of the page before is no longer reported as a page with little text.
 - On Windows, long folder names are shortened when the path would pass the limit of 259 characters.
+- With `--type general`, a footer or header that repeats is kept once, on its last page. Before, the electronic signature, the document number, and the link of a court document were lost without a warning.
+- With `--type paper`, the report warns when a header or footer that was left out may sign or identify the document.
+- Text at the top of a page that MinerU takes for a header is no longer dropped because it resembles the top of another page. Titles such as "8. Duties of the buyer" and "9. Duties of the seller", and the parties of cases in a gazette, were lost.
+- A line that MinerU writes with its letters out of order, such as `i d l t i t p JANE ROE ss na o e e ron camen e or`, is replaced by the same line of the PDF text layer.
+- Pages are counted with the same library that reads their text, so a PDF with AES-256 encryption is no longer taken as having one page.
+
+### Changed
+
+- Without a GPU, MinerU uses its `basic` tier. Before, it always used `standard`, which took 17 times longer on a CPU in our test. Set `mineru_tier` to choose another one.
+- Headers and footers of a PDF converted in parts are compared with the whole document, so a repeated one is no longer restored in each part.
 
 ## [0.1.1] - 2026-12-26
 

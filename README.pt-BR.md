@@ -10,7 +10,7 @@ Converte **qualquer PDF** em Markdown limpo (e, se você quiser, HTML5 semântic
 |---|---|
 | Artigos científicos (1 ou 2 colunas, digitais ou escaneados) | Foco do projeto, medido na comparação abaixo |
 | Leis, protocolos clínicos e apostilas | Bom. Use `--type general`. Texto e doses bateram com o PDF nas amostras conferidas |
-| Decisões judiciais, petições e contratos digitais | Bom para o corpo do texto. Use `--type general`. Quem assinou e qual é a vara podem faltar: veja [Limitações conhecidas](#limitações-conhecidas) |
+| Decisões judiciais, petições e contratos digitais | Bom para o corpo do texto. Use `--type general`. Confira quem assinou e qual é a vara: veja [Limitações conhecidas](#limitações-conhecidas) |
 | Diários oficiais e escaneados com carimbos ou manuscritos | Confira com o original. Pode faltar texto ou aparecer texto inventado |
 | Provas, formulários e slides | Bom para texto. Confira alternativas com fórmulas, caixas de marcação e tabelas dentro de imagens |
 | Datasheets e relatórios com tabelas densas | Use com cuidado. Os valores são mantidos, mas células mescladas podem ir para a coluna errada |
@@ -25,7 +25,7 @@ Encontradas em documentos reais. **Um relatório sem avisos não prova que o tex
 
 - **Texto inventado em escaneados.** Manuscritos, assinaturas e carimbos podem virar palavras que não existem no documento. Em um escaneado, uma página com carimbo e manuscrito ganhou a frase em inglês "Can be given a 70%". O resultado pode mudar de um computador para outro.
 - **Texto que some sem aviso.** No mesmo escaneado, o título de um projeto de lei sumiu da página. Em um diário oficial, um processo perdeu um advogado e o réu. Essa página tinha aviso, mas ele não dizia o que faltava. Em um contrato digital, as palavras de um link sumiram do meio de uma frase.
-- **Assinaturas e nome da vara.** Cabeçalhos e rodapés repetidos são removidos. Em documentos judiciais, eles podem ser o único lugar com o signatário, a data da assinatura, o número do documento ou a vara.
+- **Assinaturas e nome da vara.** Com `--type general`, um cabeçalho ou rodapé que se repete é escrito uma vez, na última página em que aparece, então o signatário, a data da assinatura, o número do documento e o link ficam no texto. Ele é escrito de novo quando algum desses dados muda. Com `--type paper`, cabeçalhos e rodapés repetidos são removidos, e o relatório avisa quando algum deles pode assinar ou identificar o documento. Em um escaneado, só fica o rodapé da última página, como o OCR leu.
 - **Palavras coladas.** Alguns PDFs, como acórdãos do STF, perdem espaços em nomes e letras maiúsculas: `PAULOMACHADOGUIMARÃES`. Uma busca pelo nome não o encontra.
 - **Sublinhado quebrado.** As tags `<u>` podem cortar uma palavra, como em `<u>extingo o feit</u>o`, o que também atrapalha a busca.
 - **Ano do artigo.** Sem DOI, ano no nome do arquivo ou data impressa na primeira página, o ano é apenas a data de criação do arquivo PDF. O relatório avisa. Com `--type general`, essa data não é usada.
@@ -216,7 +216,9 @@ O MinerU, backend padrão, precisa de cerca de 4 GB só para carregar os modelos
 Testado em um Mac de 32 GB, onde um PDF de 108 páginas chegou a 7,8 GB inteiro e a 4,8 GB com o limite de um computador de 8 GB, e em um contêiner Linux limitado a 7,5 GB, onde um paper de 9 páginas chegou a 5,7 GB e levou 61 segundos sem placa de vídeo. As outras linhas são estimativas, então [relatos de outros computadores](https://github.com/G4brielLB/anypdf2md/issues) são bem-vindos.
 
 - O terminal, o log da interface gráfica e o campo `notices` do JSON avisam quando um PDF é dividido ou a memória livre parece pouca.
+- **Sem placa de vídeo:** o MinerU roda no nível `basic`, porque o `standard` demorou 17 vezes mais no processador em nosso teste (8 páginas com tabelas e escaneados, em um Apple M6). O `basic` é tão bom quanto em texto digital, mas erra mais em fórmulas e em escaneados ruins. Para esses casos, use `mineru_tier = "standard"`.
 - **Placa de vídeo dedicada:** o cálculo considera a RAM, não a memória da placa. O MinerU pede 8 GB de VRAM no nível padrão. Com 4 GB, use `mineru_tier = "basic"`.
+- **Páginas simples dispensam os modelos de IA.** Sem placa de vídeo, ou quando o PDF não cabe de uma vez na memória, um PDF digital com pelo menos metade de texto simples é lido de dois jeitos: as páginas simples usam o nível leve do MinerU (`flash`), e só tabelas, fórmulas, figuras e escaneados usam o completo. Uma página só fica no nível leve se cada parágrafo dela bater com o texto do PDF, na mesma ordem, e se não houver nela campo de formulário, anotação, carimbo digital nem texto escondido. Quando não há certeza do lugar de alguma página, o nível completo lê o PDF inteiro. Em uma página duvidosa, o `flash` ainda pode carregar os modelos pequenos do MinerU. Os erros claros nas marcas de título (`#`) dessas páginas são corrigidos, mas alguns ficam: uma linha de texto comum ainda pode aparecer marcada, e um título sem número pode ficar de fora. O próprio MinerU diz se tem placa de vídeo. Quando ele ainda não sabe, o que acontece antes da primeira conversão em alguns computadores com vídeo integrado, o nível completo lê tudo. Para decidir por conta própria, use `mineru_fast_plain_pages` com `"on"` ou `"off"`.
 - Para escolher o tamanho das partes, ajuste `pages_per_chunk` no arquivo de configuração, ou use `0` para nunca dividir.
 
 ---

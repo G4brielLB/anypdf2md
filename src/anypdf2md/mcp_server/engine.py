@@ -26,7 +26,7 @@ from pydantic import BaseModel, ValidationError
 from anypdf2md.backends.child_env import converter_env
 
 # The backend refuses older versions, so they do not count as installed
-from anypdf2md.backends.mineru import _MINIMUM_VERSION as MINIMUM_VERSION
+from anypdf2md.backends.mineru import MINIMUM_VERSION
 from anypdf2md.backends.registry import create_default_registry
 from anypdf2md.config.settings import AppConfig, SetupConfig
 from anypdf2md.mcp_server.child_process import kill_descendants, window_flags
@@ -72,13 +72,14 @@ class Engine:
     """A MinerU that is ready for a tier."""
 
     command: str
-    # Empty leaves the choice to MinerU, whose default is `standard`
+    # Empty leaves the choice to the backend: `standard` with a GPU, `basic` without one
     tier_argument: str
     environment: dict[str, str] = field(repr=False)
     is_own: bool = False
 
     @property
     def tier(self) -> str:
+        """The best tier whose models are installed."""
         return self.tier_argument or Tier.STANDARD
 
     def apply_to(self, config: AppConfig) -> None:

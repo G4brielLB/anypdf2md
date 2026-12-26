@@ -63,7 +63,7 @@ flowchart LR
 
 Each built-in backend reports the exact page of its output (MinerU's zip bundle, Marker's paginated output, Docling's page breaks) by inserting `<!-- page: N -->` lines (`page_markers.py`). `PageAlignmentPostProcessor` removes them and fills `Document.pages` and `Document.page_starts`. After metadata extraction and quality checks, `PageMarkerPostProcessor` writes them back.
 
-For MinerU, `mineru_layout.py` finds each detected block in the Markdown, and `recovery.py` compares the blocks with the PDF text layer to put back what was left out. Uncertain cases, such as stacked fractions, are kept as pictures.
+For MinerU, `mineru_layout.py` finds each detected block in the Markdown, and `recovery.py` compares the blocks with the PDF text layer to put back what was left out. `running_lines.py` finds the last copy of each repeated header or footer, which is kept once in `general` documents and may give a warning in papers, and `garbled_lines.py` replaces a line whose letters MinerU wrote out of order. Uncertain cases, such as stacked fractions, are kept as pictures.
 
 A PDF can print a line that looks like a marker. MinerU escapes it, but other backends may not, so `split_page_markers` keeps the longest growing series that fits the PDF, escapes the other lines, and adds a warning.
 
@@ -74,6 +74,14 @@ If a backend does not report pages, they are estimated from the PDF text. Estima
 ## Memory
 
 MinerU's peak memory grows with the number of pages, and it does not check the available RAM. `backends/memory_plan.py` divides a long PDF into page ranges of similar size that fit `max_memory_share` of the **total** RAM, so the same computer always gives the same result. Free memory is only used for warnings.
+
+`backends/page_triage.py` keeps plain pages away from the full tier. It first looks at what is drawn on each page (images, lines, math fonts, form fields, notes), then checks what the `flash` tier found: a table, a formula, three texts side by side, a paragraph out of the order of the PDF text, hidden text, or body text taken for a header or a footnote send the page to the full tier. `backends/page_parts.py` then puts the pages of both tiers in order by their markers. Every page must be read exactly once, and must have a marker, be blank, or continue the page before it. If any step fails, the full tier reads the whole PDF.
+
+A page that is refused after `flash` read it is cut from the output, together with the pages that share a paragraph with it. `flash` only runs again when too few pages are left. By default, all this is only used without a GPU or when the PDF does not fit in the memory at once. `backends/mineru_device.py` asks `mineru-kit hardware info`, which only reads and gives the choice of MinerU itself. An unknown answer means the full tier for every page.
+
+The `flash` tier marks many lines of common text as headings. `backends/light_headings.py` removes the mark from pieces of sentences and from page headers, and adds it to numbered titles in bold or capital letters. It looks only at the text, and never changes the words. `backends/light_text.py` joins a paragraph that the tier cut in two, only when the position of the lines proves it, and keeps one copy of a logo repeated on the pages, only when the pictures are equal.
+
+`backends/text_layer.py` reads the text of the PDF once per conversion, and `backends/mineru_bundle.py` turns each output of MinerU into Markdown.
 
 `MinerUBackend` asks MinerU once whether the whole PDF needs OCR and uses the answer for every part, because a part with few words could be sent to OCR by mistake. `join_page_ranges` rebuilds a paragraph divided between two parts. A table that crosses the division stays in two pieces.
 

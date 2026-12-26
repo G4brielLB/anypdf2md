@@ -26,6 +26,15 @@ class MemoryProfile:
         return self.base_gb + self.per_page_gb * pages
 
 
+def fits_in_memory(page_count: int, profile: MemoryProfile, config: ConversionConfig) -> bool:
+    """Tell whether all pages can be converted at once, judged by the total memory."""
+    return profile.needed_gb(page_count) <= _budget_gb(config)
+
+
+def _budget_gb(config: ConversionConfig) -> float:
+    return psutil.virtual_memory().total / _GB * config.max_memory_share
+
+
 def plan_page_ranges(
     page_count: int, profile: MemoryProfile, config: ConversionConfig
 ) -> list[tuple[int, int]]:
@@ -35,8 +44,8 @@ def plan_page_ranges(
     """
     limit = config.pages_per_chunk
     if limit == "auto":
-        budget_gb = psutil.virtual_memory().total / _GB * config.max_memory_share
-        limit = max(math.floor((budget_gb - profile.base_gb) / profile.per_page_gb), _MIN_PAGES)
+        spare_gb = _budget_gb(config) - profile.base_gb
+        limit = max(math.floor(spare_gb / profile.per_page_gb), _MIN_PAGES)
     parts = math.ceil(page_count / limit) if limit else 1
     bounds = [page_count * part // parts for part in range(parts + 1)]
     return [(start + 1, end) for start, end in pairwise(bounds)]

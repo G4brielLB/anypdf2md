@@ -103,6 +103,11 @@ class SetupTools:
         parts = _missing_parts(engine, tier, checks)
         _check_disk(engine.folder, sum(part.disk_mb for part in parts))
         notes = _check_memory(tier)
+        if tier == Tier.STANDARD:
+            notes.append(
+                "Without a GPU, these models can take many times longer than 'basic'. There, "
+                "they are only worth it for poor scans and formulas."
+            )
         sizes = (
             f"It downloads about {_size(sum(part.download_mb for part in parts))} and uses about "
             f"{_size(sum(part.disk_mb for part in parts))} in {engine.folder}."
@@ -187,6 +192,8 @@ class SetupTools:
             return [*lines, f"UNKNOWN: {exc}"]
         if ready is not None:
             lines.append(f"READY: PDFs can be converted now, with the {ready.tier} models.")
+            if not ready.tier_argument:
+                lines.append("Without a GPU, it uses the basic ones, which are much faster there.")
             if ready.tier == Tier.BASIC and Tier.STANDARD in tiers_for(config) and len(lines) == 1:
                 lines.append(
                     "Optional: start_setup with tier='standard' adds models that are better with "

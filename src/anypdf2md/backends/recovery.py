@@ -3,6 +3,7 @@
 - Text that no detected block covers, such as the short alternatives of an exam question.
 - Headers and footers that do not repeat, such as the title of a form, and one copy of those that
   repeat at the edge of the pages, such as a signature (`general` documents only).
+- Digital signatures, stamps, and text boxes that lie over the page, outside its own text.
 - A picture of what could not be read as text: stacked fractions, large scanned tables that may
   hide drawings, and scanned pages without any detected block.
 """
@@ -33,7 +34,7 @@ from anypdf2md.backends.text_layer import (
     vertical_overlap,
 )
 from anypdf2md.page_markers import page_marker
-from anypdf2md.pdf_pages import filled_fields, is_blank, render
+from anypdf2md.pdf_pages import filled_fields, is_blank, render, stamps
 from anypdf2md.postprocess.active_content import escape_plain_text
 from anypdf2md.running_copies import has_amount, is_copy
 
@@ -124,6 +125,7 @@ class MissingContentRecovery:
                     self._check_tables(number, lines)
             if not running_text:
                 self._warn_about_evidence(pdf, numbers, found if trust_text_layer else None, layers)
+        self._restore_stamps(pdf_path, numbers)
         self._warn_about_fields(pdf_path, numbers)
         self._mark_recovered_pages()
         return self._apply()
@@ -137,6 +139,25 @@ class MissingContentRecovery:
                 first[item.page] = min(item.offset, first.get(item.page, item.offset))
         for page, offset in first.items():
             self._insertions.append(_Insertion(offset, page, 0, page_marker(page)))
+
+    def _restore_stamps(self, pdf_path: Path, numbers: Iterable[int]) -> None:
+        unread: dict[str, list[int]] = {}
+        for number, items in stamps(pdf_path, numbers).items():
+            for item in items:
+                if not _plain(item.text) or _is_garbled(item.text):
+                    kind = "digital signature" if item.is_signature else "stamp"
+                    pages = unread.setdefault(kind, [])
+                    if number not in pages:
+                        pages.append(number)
+                elif not self._is_written(item.text):
+                    text = escape_plain_text(item.text)
+                    self._insertions.append(_Insertion(self._page_end(number), number, 8, text))
+        for kind, pages in unread.items():
+            for number in pages:
+                self.warnings.append(
+                    f"Page {number}: a {kind} has no text that can be read, so it is not in the "
+                    "result. Check it in the original PDF."
+                )
 
     def _warn_about_fields(self, pdf_path: Path, numbers: Iterable[int]) -> None:
         for number, values in filled_fields(pdf_path, numbers).items():

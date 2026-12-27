@@ -249,3 +249,37 @@ def test_similar_titles_at_the_top_of_two_pages_are_not_copies(tmp_path: Path, t
     recovery = MissingContentRecovery(markdown, blocks, tmp_path)
     result = recovery.run(pdf, [1, 2, 3], trust_text_layer=trust, running_text=True)
     assert all((title in result) == trust for title in titles)
+
+
+@pytest.mark.parametrize("is_written", [False, True])
+def test_long_number_lost_inside_a_block_returns_once(tmp_path: Path, is_written: bool) -> None:
+    lawsuit, lost, similar = "0020411-53.2011.4.01.3900", "201139009318323", "201139009312322"
+    heading = f"{lawsuit} {lost}" if is_written else lawsuit
+    markdown = f"{similar}\n\n{heading}\n\n{_NEXT}"
+    blocks = [
+        _block(1, "text", 180, 205, similar),
+        _block(1, "paragraph_title", 280, 325, heading),
+        _block(1, "text", 480, 505, _NEXT),
+    ]
+    page: list[Text] = [
+        (50, 200, similar),
+        (50, 300, lawsuit),
+        (50, 320, lost),
+        (50, 500, _NEXT),
+    ]
+
+    result, warnings = _run(tmp_path, markdown, blocks, [page])
+
+    assert result.count(lost) == 1
+    assert result.index(lawsuit) < result.index(lost) < result.index(_NEXT)
+    assert bool(warnings) is not is_written
+
+
+def test_number_misread_in_a_table_returns_below_it(tmp_path: Path) -> None:
+    right, wrong = "19052715164650000000056576143", "1905271516465000000056576143"
+    table = f"<table><tr><td>Document</td><td>{wrong}</td></tr></table>"
+    blocks = [_block(1, "table", 100, 700, table)]
+    blocks[0].image = "images/t.webp"
+    result, warnings = _run(tmp_path, table, blocks, [[(50, 120, "Document"), (250, 120, right)]])
+    assert right in result.split("</table>")[1]
+    assert right in warnings[0]

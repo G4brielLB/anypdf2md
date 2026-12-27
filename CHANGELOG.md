@@ -26,6 +26,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - Pages are counted with the same library that reads their text, so a PDF with AES-256 encryption is no longer taken as having one page.
 - Dates, amounts, and the numbers of documents and lawsuits are never taken for a page number. Before, receipts, signatures, or clauses that looked alike on many pages could be removed from all of them. With `--type general`, a repeated line is only removed where the PDF prints it at the top or bottom of the page, or in the same place below a tall logo. Its last copy always stays, and the report lists what was removed.
 - A signature that is printed once along the margin is kept with `--type general`.
+- A number of 8 digits or more that MinerU leaves out of a paragraph or heading, or misreads in a table, is added from the PDF with a warning. In a court gazette, the second number of some lawsuits was lost.
 - What was typed in a form field and is missing from the text is reported.
 - Digital signatures, stamps, and text boxes that a program added over a page are written at the end of that page, with MinerU. When one has no text that can be read, such as a picture or an invisible signature, the report warns about it. Before, they were lost without a warning.
 - MinerU gets more time for long PDFs: `backend_timeout_seconds` now counts for each group of 20 pages (`backend_timeout_pages`).

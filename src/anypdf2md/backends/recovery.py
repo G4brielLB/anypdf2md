@@ -46,6 +46,7 @@ _CHUNK = 6
 _SIMILAR_ABSENT = 0.2  # Share of a line that must be absent when the line next to it is new
 _PIECES_APART = 3  # Chunks of a line that are written, but away from the rest of it
 _PIECES_REACH = 1.25  # Size of that place, in lengths of the line
+_MIN_ID_DIGITS = 8  # A number this long identifies something, such as a lawsuit or a document
 _MAX_NEW_SHARE = 0.2  # Letters of a header that are not in any repeated line
 # How similar two headers are when one is a copy of the other. In the text of the PDF, "8. DUTIES OF
 # THE BUYER" and "9. DUTIES OF THE SELLER" are not; OCR reads each copy in a different way.
@@ -295,7 +296,7 @@ class MissingContentRecovery:
         nearby = self._markdown[self._page_start(number - 1) : self._page_start(number + 1)]
         written = _plain(_LINK_RE.sub(r"\1", nearby))
         new = _new_lines(join_words(missing), written)
-        recovered: list[str] = []
+        recovered = self._recover_numbers(number, covered, written)
         for cluster in _clusters(new, blocks):
             if sum(len(_plain(line.text)) for line in cluster) < 3:
                 continue
@@ -318,6 +319,22 @@ class MissingContentRecovery:
                 f"Check its position: {sample!r}"
             )
 
+    def _recover_numbers(self, number: int, covered: list[Line], written: str) -> list[str]:
+        """Restore the long numbers that are inside a block of text and not in the Markdown."""
+        blocks = [
+            block
+            for block in self._page_blocks(number)
+            if block.kind in BODY_TYPES and block.kind != "table" and block.start is not None
+        ]
+        recovered: list[str] = []
+        for line in join_words(covered):
+            block = next((item for item in blocks if covers(item.bbox, line.box)), None)
+            if block is not None and _is_absent_number(line.text, written):
+                text = escape_plain_text(line.text)
+                self._insertions.append(_Insertion(block.end, number, 5, text))
+                recovered.append(line.text)
+        return recovered
+
     def _check_tables(self, number: int, lines: list[Line]) -> None:
         """Restore text that a table covers on the page but does not have in its cells."""
         for block in self._page_blocks(number):
@@ -329,10 +346,13 @@ class MissingContentRecovery:
             lost = [
                 line.text
                 for line in sorted(inside, key=lambda item: item.box[1])
-                if _letter_count(line.text) >= _MIN_CUT_TEXT
-                and not _is_garbled(line.text)
-                and _is_new(line.text, written)
-                and _has_absent_word(line.text, written)
+                if _is_absent_number(line.text, written)
+                or (
+                    _letter_count(line.text) >= _MIN_CUT_TEXT
+                    and not _is_garbled(line.text)
+                    and _is_new(line.text, written)
+                    and _has_absent_word(line.text, written)
+                )
             ]
             if not lost:
                 continue
@@ -473,6 +493,20 @@ def _is_new(row: str, written: str) -> bool:
     if _letter_count(row) < 3:
         return bool(_plain(row))
     return _absent_share(row, written) > 0.5 or _is_only_in_pieces(row, written)
+
+
+def _is_absent_number(row: str, written: str) -> bool:
+    """Tell whether a line that is mainly a long number has one that is not written.
+
+    MinerU can find the block of such a line and still leave it out of the text.
+    """
+    if _letter_count(row) >= _MIN_CUT_TEXT:
+        return False
+    numbers = (_plain(word) for word in row.split())
+    return any(
+        number.isdecimal() and len(number) >= _MIN_ID_DIGITS and number not in written
+        for number in numbers
+    )
 
 
 def _is_only_in_pieces(row: str, written: str) -> bool:

@@ -283,3 +283,49 @@ def test_number_misread_in_a_table_returns_below_it(tmp_path: Path) -> None:
     result, warnings = _run(tmp_path, table, blocks, [[(50, 120, "Document"), (250, 120, right)]])
     assert right in result.split("</table>")[1]
     assert right in warnings[0]
+
+
+_CASE = "Irritability: Maximal"
+
+
+def test_a_lost_line_returns_when_only_another_line_has_its_words(tmp_path: Path) -> None:
+    """Clinical cases and contracts repeat almost the same lines."""
+    first = "Severity: Maximal irritability: maximal in case one"
+    blocks = [_block(1, "text", 285, 305, first), _block(1, "text", 485, 505, _NEXT)]
+    page: list[Text] = [(50, 300, first), (50, 400, _CASE), (50, 500, _NEXT)]
+
+    result, warnings = _run(tmp_path, f"{first}\n\n{_NEXT}", blocks, [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", first, _CASE, _NEXT]
+    assert "Page 1" in warnings[0]
+
+
+def test_a_line_that_is_written_outside_its_block_is_not_added_again(tmp_path: Path) -> None:
+    source = f"{_QUESTION}\n\n{_CASE}\n\n{_NEXT}"
+    blocks = [_block(1, "text", 285, 305, _QUESTION), _block(1, "text", 485, 505, _NEXT)]
+    page: list[Text] = [(50, 300, _QUESTION), (50, 400, _CASE), (50, 500, _NEXT)]
+
+    result, warnings = _run(tmp_path, source, blocks, [page])
+
+    assert result.count(_CASE) == 1
+    assert warnings == []
+
+
+def test_text_inside_a_figure_does_not_take_the_copy_of_another_line(tmp_path: Path) -> None:
+    source = f"{_QUESTION}\n\n{_CASE}\n\n{_NEXT}"
+    figure = _block(1, "image", 585, 705)
+    blocks = [
+        _block(1, "text", 285, 305, _QUESTION),
+        _block(1, "text", 485, 505, _NEXT),
+        figure,
+    ]
+    page: list[Text] = [
+        (50, 300, _QUESTION),
+        (50, 400, _CASE),
+        (50, 500, _NEXT),
+        (50, 650, _CASE),
+    ]
+
+    result, _ = _run(tmp_path, source, blocks, [page])
+
+    assert result.count(_CASE) == 1

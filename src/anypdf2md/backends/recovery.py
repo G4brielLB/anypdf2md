@@ -46,6 +46,8 @@ _CHUNK = 6
 _SIMILAR_ABSENT = 0.2  # Share of a line that must be absent when the line next to it is new
 _PIECES_APART = 3  # Chunks of a line that are written, but away from the rest of it
 _PIECES_REACH = 1.25  # Size of that place, in lengths of the line
+_MIN_LOST_SHARE = 0.5  # Share of a line that must be absent when the copies of others are taken
+_TAKEN = "\n"  # Never in a text without spaces
 _MIN_ID_DIGITS = 8  # A number this long identifies something, such as a lawsuit or a document
 _MAX_NEW_SHARE = 0.2  # Letters of a header that are not in any repeated line
 # How similar two headers are when one is a copy of the other. In the text of the PDF, "8. DUTIES OF
@@ -122,7 +124,7 @@ class MissingContentRecovery:
                         for line in layers.visible(pdf[number - 1], number)
                         if not (is_at_edge(line) and shape_of(line.text) in repeated)
                     ]
-                    self._recover_lines(pdf[number - 1], number, lines)
+                    self._recover_lines(pdf[number - 1], number, lines, layers)
                     self._check_tables(number, lines)
             if not running_text:
                 self._warn_about_evidence(pdf, numbers, found if trust_text_layer else None, layers)
@@ -288,14 +290,21 @@ class MissingContentRecovery:
             offset = self._page_start(block.page) if is_header else self._page_end(block.page)
             self._insertions.append(_Insertion(offset, block.page, order, text))
 
-    def _recover_lines(self, page: pdfium.PdfPage, number: int, lines: list[Line]) -> None:
+    def _recover_lines(
+        self, page: pdfium.PdfPage, number: int, lines: list[Line], layers: TextLayers
+    ) -> None:
         blocks = self._page_blocks(number)
         covered = [x for x in lines if any(covers(block.bbox, x.box) for block in blocks)]
         missing = [line for line in lines if line not in covered]
         # A paragraph that crosses pages belongs to the block of the previous page
         nearby = self._markdown[self._page_start(number - 1) : self._page_start(number + 1)]
         written = _plain(_LINK_RE.sub(r"\1", nearby))
-        new = _new_lines(join_words(missing), written)
+        missing = join_words(missing)
+        others = [
+            *self._read_lines(number, join_words(covered)),
+            *self._read_lines(number - 1, join_words(layers.lines.get(number - 1, []))),
+        ]
+        new = _new_lines(missing, written, _without_copy(missing, others, written))
         recovered = self._recover_numbers(number, covered, written)
         for cluster in _clusters(new, blocks):
             if sum(len(_plain(line.text)) for line in cluster) < 3:
@@ -318,6 +327,19 @@ class MissingContentRecovery:
                 f"Page {number}: text missing from the MinerU result was recovered from the PDF. "
                 f"Check its position: {sample!r}"
             )
+
+    def _read_lines(self, number: int, lines: list[Line]) -> list[Line]:
+        """Return the lines that MinerU wrote, unlike those inside a figure."""
+        blocks = [
+            (block.bbox, _plain(_HTML_TAG_RE.sub("", " ".join(block.texts))))
+            for block in self._page_blocks(number)
+            if block.start is not None
+        ]
+        return [
+            line
+            for line in lines
+            if any(covers(box, line.box) and _plain(line.text) in text for box, text in blocks)
+        ]
 
     def _recover_numbers(self, number: int, covered: list[Line], written: str) -> list[str]:
         """Restore the long numbers that are inside a block of text and not in the Markdown."""
@@ -549,13 +571,34 @@ def _chunks(row: str) -> list[str]:
     return [text[i : i + _CHUNK] for i in range(max(len(text) - _CHUNK + 1, 1))]
 
 
-def _new_lines(lines: list[Line], written: str) -> list[Line]:
+def _without_copy(lines: list[Line], others: list[Line], written: str) -> list[Line]:
+    """Return the lines whose only copies in the Markdown belong to other lines of the PDF.
+
+    Forms and clinical cases repeat almost the same sentences, so a lost "Irritability: Maximal"
+    looks written when "Severity: Maximal" and "Irritability: Minimal" are. Each line takes its own
+    copy out of the text, the longest first, and a lost one finds nothing in what is left.
+    """
+    rest = written
+    unmatched: list[Line] = []
+    owners = [(line, False) for line in others] + [(line, True) for line in lines]
+    for line, is_candidate in sorted(owners, key=lambda item: -len(_plain(item[0].text))):
+        text = _plain(line.text)
+        if len(text) < _CHUNK:
+            break
+        if text in rest:
+            rest = rest.replace(text, _TAKEN, 1)
+        elif is_candidate:
+            unmatched.append(line)
+    return [line for line in unmatched if _absent_share(line.text, rest) > _MIN_LOST_SHARE]
+
+
+def _new_lines(lines: list[Line], written: str, without_copy: list[Line]) -> list[Line]:
     """Return the lines that are absent from the Markdown.
 
     A line that only resembles a sentence of a nearby page is kept when it touches a new line,
     since both belong to the same lost paragraph.
     """
-    new = [line for line in lines if _is_new(line.text, written)]
+    new = [line for line in lines if line in without_copy or _is_new(line.text, written)]
     similar = [
         line
         for line in lines

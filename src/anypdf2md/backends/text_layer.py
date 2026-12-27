@@ -18,6 +18,8 @@ _WORD_GAP = 0.012  # Share of the page width
 _VISIBILITY_SCALE = 1.5
 _MIN_TEXT_CONTRAST = 24
 _COPY_TOLERANCE = 0.15  # Share of the text height
+_MAX_SHARED = 5  # Letters at the border of two pieces of a line
+_TOUCHING = 0.1  # Share of the text height
 _EDGE = 0.12  # Share of the page height where headers and footers are
 
 
@@ -69,13 +71,13 @@ def _text_lines(page: pdfium.PdfPage) -> list[Line]:
     unique = _without_overlaps(rects)
     # Each copy of a repeated text also returns the letters of the other copies
     letters = _unique_letters(text_page) if len(unique) < len(rects) else None
+    if letters is None:
+        texts = [text_page.get_text_bounded(*rect) for rect in unique]
+        texts = _without_shared_letters(text_page, unique, texts)
+    else:
+        texts = [_text_inside(letters, rect) for rect in unique]
     lines: list[Line] = []
-    for x0, y0, x1, y1 in unique:
-        raw = (
-            text_page.get_text_bounded(x0, y0, x1, y1)
-            if letters is None
-            else _text_inside(letters, (x0, y0, x1, y1))
-        )
+    for (x0, y0, x1, y1), raw in zip(unique, texts, strict=True):
         text = " ".join(raw.split())
         box = (
             (x0 - left) / width,
@@ -83,13 +85,16 @@ def _text_lines(page: pdfium.PdfPage) -> list[Line]:
             (x1 - left) / width,
             (top - y0) / height,
         )
-        if not text or not (0 <= box[0] <= 1 and 0 <= box[1] <= 1):
+        if not (0 <= box[0] <= 1 and 0 <= box[1] <= 1) or not (text or lines):
             continue
         # Fonts with extra spacing come as one piece per letter
         if lines and _is_same_word(lines[-1].box, box, width / height):
             last = lines.pop()
-            line = Line(last.text + text, last.box)
-            lines.append(Line(line.text, union([line, Line(text, box)])))
+            space = " " if text and raw[:1].isspace() else ""
+            # An empty piece only had letters of the one before it, but takes part of the word
+            lines.append(Line(last.text + space + text, union([last, Line(text, box)])))
+        elif not text:
+            continue
         else:
             lines.append(Line(text, box))
     return lines
@@ -138,11 +143,49 @@ def _unique_letters(text_page: pdfium.PdfTextPage) -> list[tuple[str, BBox]]:
         if char.strip():
             row = round(box[1])
             near = [other for key in (row - 1, row, row + 1) for other in seen.get((char, key), [])]
-            if any(_is_same_place(box, other) for other in near):
+            # The letters of a ligature, such as "ff", have the same place and come together
+            is_ligature = char == "f" and bool(letters) and letters[-1] == (char, box)
+            if not is_ligature and any(_is_same_place(box, other) for other in near):
                 continue
             seen.setdefault((char, row), []).append(box)
         letters.append((char, box))
     return letters
+
+
+def _without_shared_letters(
+    text_page: pdfium.PdfTextPage, rects: list[BBox], texts: list[str]
+) -> list[str]:
+    """Drop the letters that a piece of a line repeats from the piece before it.
+
+    Two pieces that touch, such as a ligature and the rest of its word, both return the letters at
+    their border: "effect" would become "effeffect".
+    """
+    result = list(texts)
+    for index in range(1, len(rects)):
+        left, right = rects[index - 1], rects[index]
+        height = min(left[3] - left[1], right[3] - right[1])
+        shared_height = min(left[3], right[3]) - max(left[1], right[1])
+        if abs(right[0] - left[2]) >= height * _TOUCHING or shared_height <= height * 0.5:
+            continue
+        before, after = texts[index - 1], texts[index]
+        sizes = [
+            size
+            for size in range(min(len(before), len(after), _MAX_SHARED), 0, -1)
+            if before.endswith(after[:size]) and after[:size].strip()
+        ]
+        if not sizes:
+            continue
+        both = "".join(text_page.get_text_bounded(*_around(left, right)).split())
+        for size in sizes:
+            if "".join((before + after[size:]).split()) == both:
+                # A space at the border still separates the two pieces
+                result[index] = after[size - 1 if after[size - 1].isspace() else size :]
+                break
+    return result
+
+
+def _around(a: BBox, b: BBox) -> BBox:
+    return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
 
 
 def _text_inside(letters: list[tuple[str, BBox]], rect: BBox) -> str:

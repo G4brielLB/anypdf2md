@@ -30,6 +30,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - What was typed in a form field and is missing from the text is reported.
 - Digital signatures, stamps, and text boxes that a program added over a page are written at the end of that page, with MinerU. When one has no text that can be read, such as a picture or an invisible signature, the report warns about it. Before, they were lost without a warning.
 - MinerU gets more time for long PDFs: `backend_timeout_seconds` now counts for each group of 20 pages (`backend_timeout_pages`).
+- Letters such as "fi" and "ff" are read right in PDFs that were saved again by a program that stored another letter for them, such as Safari on macOS. "Defining" became "deyning", with no warning. The original PDF is not changed.
+- Letters at the border of two pieces of a line are no longer repeated in the text that is recovered from the PDF, as in "effifficiency".
+- With MinerU, a lost line is also recovered when the page has other lines with almost the same words, such as "Irritability: Maximal" in a list of clinical cases.
 
 ### Changed
 

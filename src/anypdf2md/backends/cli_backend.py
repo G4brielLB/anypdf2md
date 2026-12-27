@@ -19,6 +19,7 @@ from anypdf2md.backends.common import (
     parse_sections_from_markdown,
     parse_tables_from_markdown,
 )
+from anypdf2md.backends.ligatures import with_right_ligatures
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document
 
@@ -81,8 +82,11 @@ class CliBackend(ABC):
             )
 
         start = time.perf_counter()
-        with tempfile.TemporaryDirectory(prefix=f"anypdf2md_{self.name}_") as tmp_dir:
-            output = self._extract(executable, pdf_path, Path(tmp_dir))
+        with (
+            with_right_ligatures(pdf_path) as readable,
+            tempfile.TemporaryDirectory(prefix=f"anypdf2md_{self.name}_") as tmp_dir,
+        ):
+            output = self._extract(executable, readable, Path(tmp_dir))
             if output is None:
                 raise RuntimeError(f"{self.label} produced no Markdown output for {pdf_path.name}")
             raw_markdown, image_root, warnings = output

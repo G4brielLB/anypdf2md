@@ -33,7 +33,10 @@ def restore_garbled_lines(
             joined[block.page] = join_words(lines.get(block.page, []))
         inside = [x for x in joined[block.page] if covers(block.bbox, x.box)]
         inside.sort(key=lambda x: x.box[1])
-        new = _without_damaged_copy(old, " ".join(x.text for x in inside))
+        # In small print, the margin of a block also reaches the lines next to it
+        top, bottom = block.bbox[1], block.bbox[3]
+        own = [x.text for x in inside if top <= (x.box[1] + x.box[3]) / 2 <= bottom]
+        new = _without_damaged_copy(old, " ".join(own))
         if new == old:
             new = _restore(old, [x.text for x in inside])
         if new == old or (not block.is_running and markdown.count(old) != 1):

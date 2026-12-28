@@ -53,6 +53,17 @@ def test_a_line_written_twice_keeps_only_the_right_copy() -> None:
     assert _restore(f"Stabilit Waxin and wanin {line}", [line])[1] == line
 
 
+def test_lines_next_to_the_block_do_not_hide_the_right_copy() -> None:
+    line = "Stability: Waxing and waning"
+    written = f"Stabilit Waxin and wanin {line}"
+    block = Block(1, "text", (0.37, 0.751, 0.533, 0.761), (written,))
+    printed = [
+        Line("Stage: Subacute", (0.372, 0.743, 0.47, 0.751)),
+        Line(line, (0.372, 0.753, 0.53, 0.761)),
+    ]
+    assert restore_garbled_lines(written, [block], {1: printed}) == line
+
+
 def test_a_line_that_is_printed_twice_stays() -> None:
     line = "Paid in full on this date"
     assert _restore(f"{line} {line}", [line, line])[1] == f"{line} {line}"

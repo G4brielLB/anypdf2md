@@ -81,3 +81,13 @@ def test_windows_paths_are_explained_and_accepted_in_single_quotes(tmp_path: Pat
         load_config(config)
     config.write_text("[paths]\nvault_path = 'C:\\Users\\me'\n", encoding="utf-8")
     assert load_config(config).paths.vault_path == "C:\\Users\\me"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(True, "on"), (False, "off"), ("auto", "auto"), ("on", "on"), ("off", "off")],
+)
+def test_fast_plain_pages_accepts_words_and_booleans(value: object, expected: str) -> None:
+    config = AppConfig.model_validate({"conversion": {"mineru_fast_plain_pages": value}})
+    assert config.conversion.mineru_fast_plain_pages == expected
+    assert AppConfig().conversion.mineru_fast_plain_pages == "auto"

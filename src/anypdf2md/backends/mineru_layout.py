@@ -13,6 +13,8 @@ from typing import Any
 
 # Kept out of the Markdown by MinerU
 RUNNING_TYPES = frozenset({"header", "footer", "page_number", "aside_text", "page_aside_text"})
+BODY_TYPES = frozenset({"text", "doc_title", "paragraph_title"})
+_FLOWING_TYPES = BODY_TYPES | {"ref_text"}
 _BLOCK_START_RE = re.compile(r"(?:\A|\n\n)(?:#{1,6} )?\Z")
 
 BBox = tuple[float, float, float, float]
@@ -57,6 +59,8 @@ def locate_blocks(markdown: str, blocks: Sequence[Block]) -> None:
     Texts that appear once are safe anchors. Repeated ones, such as a title that is also in the
     table of contents, are only searched between the anchors of the pages around them.
     """
+    for block in blocks:
+        block.start, block.end, block.opens_paragraph = None, 0, False
     body = [block for block in blocks if not block.is_running]
     unique: list[tuple[Block, str, int]] = []
     for block in body:
@@ -100,6 +104,25 @@ def page_starts(blocks: Sequence[Block]) -> dict[int, int]:
         if start is not None:
             starts[page] = previous = start
     return starts
+
+
+def shared_pages(blocks: Sequence[Block]) -> dict[int, int]:
+    """Return the pages that cannot be cut from the page before them, which is the value.
+
+    A paragraph goes from one to the other, or the place where the page starts is not known. The
+    blocks must be located in the Markdown.
+    """
+    starts = page_starts(blocks)
+    shared: dict[int, int] = {}
+    previous: int | None = None
+    for page in sorted({block.page for block in blocks if not block.is_running}):
+        content = [block for block in blocks if block.page == page and not block.is_running]
+        first_text = next((block for block in content if block.kind in _FLOWING_TYPES), content[0])
+        opens = all(x.opens_paragraph for x in (content[0], first_text)) and page in starts
+        if previous is not None and not opens:
+            shared[page] = previous
+        previous = page
+    return shared
 
 
 def _place(

@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from mcp_fakes import write_pdf
 
 from anypdf2md.backends.docling_converter import _PAGE_BREAK, DoclingConverter
 from anypdf2md.backends.marker import MarkerBackend
@@ -135,8 +136,9 @@ def test_docling_breaks_are_numbered_even_with_blank_pages() -> None:
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_page_markers_reach_the_note_but_stay_invisible_in_html(
-    sample_minimal_pdf: Path, tmp_path: Path, enabled: bool
+    tmp_path: Path, enabled: bool
 ) -> None:
+    sample_minimal_pdf = write_pdf(tmp_path / "three.pdf", 3)
     config = AppConfig()
     config.conversion.backend = "docling"
     config.conversion.page_markers = enabled

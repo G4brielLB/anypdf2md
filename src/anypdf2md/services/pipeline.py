@@ -20,6 +20,8 @@ from anypdf2md.domain.protocols import (
     PreflightBackend,
     QualityChecker,
 )
+from anypdf2md.services.file_hash import sha256_of_file
+from anypdf2md.services.path_length import fit_key
 
 
 class ConversionPipeline:
@@ -42,7 +44,9 @@ class ConversionPipeline:
         html_renderer: HtmlRenderer | None = None,
         default_output_root: Path | None = None,
         on_notice: Callable[[str], None] | None = None,
+        before_write: Callable[[], None] | None = None,
     ) -> None:
+        """`before_write` can raise to give up a conversion before anything is saved."""
         self._backend = backend
         self._citekey_generator = citekey_generator
         self._citekey_resolver = citekey_resolver
@@ -57,6 +61,7 @@ class ConversionPipeline:
         self._html_renderer = html_renderer
         self._default_output_root = default_output_root
         self._on_notice = on_notice
+        self._before_write = before_write
 
     def run(
         self,
@@ -74,6 +79,7 @@ class ConversionPipeline:
         if not resolved_pdf.is_file():
             raise FileNotFoundError(f"PDF file not found: {resolved_pdf}")
 
+        source_sha256 = sha256_of_file(resolved_pdf)
         notices = self._preflight(resolved_pdf)
         document = self._backend.convert(resolved_pdf)
 
@@ -102,6 +108,8 @@ class ConversionPipeline:
         )
 
         resolved_output_root = output_root or self._default_output_root
+        if citekey_override is None and resolved_output_root is not None:
+            citekey = fit_key(citekey, resolved_output_root)
         if (
             citekey_override is None
             and self._citekey_resolver is not None
@@ -134,6 +142,9 @@ class ConversionPipeline:
         if export_html and self._html_renderer is not None:
             html_content = self._html_renderer.render(document, citekey)
 
+        document.source_sha256 = source_sha256
+        if self._before_write is not None:
+            self._before_write()
         result = self._article_writer.write(
             document=document,
             citekey=citekey,

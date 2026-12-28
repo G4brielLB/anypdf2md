@@ -1,7 +1,9 @@
 """Puts back what MinerU leaves out of its Markdown, using the PDF itself.
 
 - Text that no detected block covers, such as the short alternatives of an exam question.
-- Headers and footers that do not repeat, such as the title of a form (`general` documents only).
+- Headers and footers that do not repeat, such as the title of a form, and one copy of those that
+  repeat at the edge of the pages, such as a signature (`general` documents only).
+- Digital signatures, stamps, and text boxes that lie over the page, outside its own text.
 - A picture of what could not be read as text: stacked fractions, large scanned tables that may
   hide drawings, and scanned pages without any detected block.
 """
@@ -10,41 +12,54 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from functools import cached_property
 from pathlib import Path
 from statistics import median
 
 import pypdfium2 as pdfium
 
-from anypdf2md.backends.mineru_layout import BBox, Block, page_starts
+from anypdf2md.backends.mineru_layout import BODY_TYPES, BBox, Block, page_starts
+from anypdf2md.backends.running_lines import is_evidence, last_copies
+from anypdf2md.backends.text_layer import (
+    Line,
+    TextLayers,
+    covers,
+    is_at_edge,
+    join_words,
+    shape_of,
+    union,
+    vertical_overlap,
+)
 from anypdf2md.page_markers import page_marker
-from anypdf2md.pdf_pages import contrast, is_blank, render
+from anypdf2md.pdf_pages import filled_fields, is_blank, render, stamps
 from anypdf2md.postprocess.active_content import escape_plain_text
+from anypdf2md.running_copies import has_amount, is_copy
 
-_MARGIN = 0.006
 _MIN_TEXT_LAYER = 20
 _LARGE_TABLE_AREA = 0.1
 _CROP_DPI = 150
 _MIN_CUT_TEXT = 12
-_VISIBILITY_SCALE = 1.5
-_MIN_TEXT_CONTRAST = 24
 _CHUNK = 6
 _SIMILAR_ABSENT = 0.2  # Share of a line that must be absent when the line next to it is new
 _PIECES_APART = 3  # Chunks of a line that are written, but away from the rest of it
 _PIECES_REACH = 1.25  # Size of that place, in lengths of the line
-_WORD_GAP = 0.012  # Share of the page width
-_COPY_TOLERANCE = 0.15  # Share of the text height
-_EDGE = 0.12  # Share of the page height where headers and footers are
+_MIN_LOST_SHARE = 0.5  # Share of a line that must be absent when the copies of others are taken
+_TAKEN = "\n"  # Never in a text without spaces
+_MIN_ID_DIGITS = 8  # A number this long identifies something, such as a lawsuit or a document
+_MAX_NEW_SHARE = 0.2  # Letters of a header that are not in any repeated line
+# How similar two headers are when one is a copy of the other. In the text of the PDF, "8. DUTIES OF
+# THE BUYER" and "9. DUTIES OF THE SELLER" are not; OCR reads each copy in a different way.
+_SAME_TEXT = 0.95
+_SAME_OCR = 0.8
+_ASIDE_TYPES = {"aside_text", "page_aside_text"}
+_MARKUP = ("$", "<", "](", "`")
+# The hash or the identifier of a signed document, without its hyphens
+_CODE_RE = re.compile(r"(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{32,}")
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-
-
-@dataclass(frozen=True, slots=True)
-class _Line:
-    text: str
-    box: BBox
 
 
 @dataclass(order=True, slots=True)
@@ -67,31 +82,97 @@ class MissingContentRecovery:
         self.warnings: list[str] = []
 
     def run(
-        self, pdf_path: Path, pages: Iterable[int], *, trust_text_layer: bool, running_text: bool
+        self,
+        pdf_path: Path,
+        pages: Iterable[int],
+        *,
+        trust_text_layer: bool,
+        running_text: bool,
+        layers: TextLayers | None = None,
+        copies: Mapping[int, list[Line]] | None = None,
     ) -> str:
-        """`running_text` also restores headers and footers that do not repeat."""
+        """`running_text` also restores headers and footers, each repeated one only once.
+
+        `layers` and `copies` avoid reading the whole PDF again for each part of it.
+        """
+        layers = layers or TextLayers(pdf_path)
         for page, offset in self._starts.items():
             self._insertions.append(_Insertion(offset, page, 0, page_marker(page)))
-        if running_text:
-            self._restore_running_text()
         with pdfium.PdfDocument(pdf_path) as pdf:
             numbers = [number for number in pages if 1 <= number <= len(pdf)]
-            layers = {number: _text_lines(pdf[number - 1]) for number in numbers}
-            repeated = _repeated_lines(layers)
+            if running_text:
+                # Without a text layer to trust, the last footer comes from what MinerU read
+                has_layer = trust_text_layer and bool(layers.lines[len(pdf)])
+                last_page = 0 if has_layer else len(pdf)
+                self._restore_running_text(
+                    layers.repeated(minimum=2),
+                    last_page,
+                    is_scan=not trust_text_layer,
+                )
+            known: Mapping[int, list[Line]] = {}
+            if trust_text_layer:
+                minimum = 2 if running_text else 1
+                known = last_copies(layers, minimum=minimum) if copies is None else copies
+            found = {number: known[number] for number in numbers if number in known}
+            if running_text:
+                self._keep_last_copies(pdf, found, layers)
+            repeated = layers.repeated()
             for number in numbers:
-                has_text = sum(len(line.text) for line in layers[number]) >= _MIN_TEXT_LAYER
+                has_text = sum(len(line.text) for line in layers.lines[number]) >= _MIN_TEXT_LAYER
                 if not has_text:
                     self._keep_scanned_parts(pdf[number - 1], number)
                 elif trust_text_layer:
                     lines = [
                         line
-                        for line in layers[number]
-                        if not (_is_at_edge(line) and _shape(line.text) in repeated)
+                        for line in layers.visible(pdf[number - 1], number)
+                        if not (is_at_edge(line) and shape_of(line.text) in repeated)
                     ]
-                    lines = _visible(pdf[number - 1], lines)
-                    self._recover_lines(pdf[number - 1], number, lines)
+                    self._recover_lines(pdf[number - 1], number, lines, layers)
                     self._check_tables(number, lines)
+            if not running_text:
+                self._warn_about_evidence(pdf, numbers, found if trust_text_layer else None, layers)
+        self._restore_stamps(pdf_path, numbers)
+        self._warn_about_fields(pdf_path, numbers)
+        self._mark_recovered_pages()
         return self._apply()
+
+    def _mark_recovered_pages(self) -> None:
+        """Give a marker to a page that only has recovered text, which is not of the page before."""
+        marked = {item.page for item in self._insertions if item.order == 0}
+        first: dict[int, int] = {}
+        for item in self._insertions:
+            if item.page not in marked:
+                first[item.page] = min(item.offset, first.get(item.page, item.offset))
+        for page, offset in first.items():
+            self._insertions.append(_Insertion(offset, page, 0, page_marker(page)))
+
+    def _restore_stamps(self, pdf_path: Path, numbers: Iterable[int]) -> None:
+        unread: dict[str, dict[int, int]] = {}
+        for number, items in stamps(pdf_path, numbers).items():
+            for item in items:
+                if not _plain(item.text) or _is_garbled(item.text):
+                    kind = "digital signature" if item.is_signature else "stamp"
+                    pages = unread.setdefault(kind, {})
+                    pages[number] = pages.get(number, 0) + 1
+                elif not self._is_written(item.text):
+                    text = escape_plain_text(item.text)
+                    self._insertions.append(_Insertion(self._page_end(number), number, 8, text))
+        for kind, pages in unread.items():
+            for number, count in pages.items():
+                subject = f"a {kind} has" if count == 1 else f"{count} {kind}s have"
+                rest = "it is" if count == 1 else "they are"
+                self.warnings.append(
+                    f"Page {number}: {subject} no text that can be read, so {rest} not in the "
+                    "result. Check the original PDF."
+                )
+
+    def _warn_about_fields(self, pdf_path: Path, numbers: Iterable[int]) -> None:
+        for number, values in filled_fields(pdf_path, numbers).items():
+            if lost := [value for value in values if _plain(value) and not self._is_written(value)]:
+                self.warnings.append(
+                    f"Page {number}: what was typed in a form field is missing from the text: "
+                    f"{'; '.join(lost)[:160]!r}"
+                )
 
     def _apply(self) -> str:
         result, cursor = "", 0
@@ -104,17 +185,112 @@ class MissingContentRecovery:
     def _page_blocks(self, page: int) -> list[Block]:
         return [block for block in self._blocks if block.page == page]
 
-    def _restore_running_text(self) -> None:
-        running = [b for b in self._blocks if b.kind in {"header", "footer"} and b.texts]
+    def _keep_last_copies(
+        self, pdf: pdfium.PdfDocument, found: Mapping[int, list[Line]], layers: TextLayers
+    ) -> None:
+        """Keep a repeated line once, since a signature or a document number may only be there."""
+        for number, copies in found.items():
+            lost = self._lost_copies(pdf[number - 1], number, copies, layers)
+            if texts := [escape_plain_text(text) for text in lost if not _is_garbled(text)]:
+                offset = self._page_end(number)
+                self._insertions.append(_Insertion(offset, number, 8, "\n\n".join(texts)))
+            if unread := [text for text in lost if _is_garbled(text)]:
+                self.warnings.append(
+                    f"Page {number}: a repeated header or footer could not be read, so it was "
+                    f"left out: {'; '.join(unread)[:80]!r}"
+                )
+
+    def _lost_copies(
+        self, page: pdfium.PdfPage, number: int, copies: Iterable[Line], layers: TextLayers
+    ) -> list[str]:
+        """Return the lines that a reader sees on the page and the Markdown does not have."""
+        visible = join_words(layers.visible(page, number))
+        body = [
+            x for x in self._page_blocks(number) if x.kind in BODY_TYPES and x.start is not None
+        ]
+        return [
+            line.text
+            for line in copies
+            if line in visible
+            and not self._is_written(line.text)
+            and not any(covers(block.bbox, line.box) for block in body)
+        ]
+
+    @cached_property
+    def _letters(self) -> str:
+        return _plain(_LINK_RE.sub(r"\1", self._markdown))
+
+    def _is_restored(self, text: str, number: int) -> bool:
+        """Tell whether it came back to this page in another way, such as in its header."""
+        letters = _plain(text)
+        return any(letters in _plain(x.text) for x in self._insertions if x.page == number)
+
+    def _is_written(self, text: str) -> bool:
+        letters = _plain(text)
+        return letters in self._letters or any(
+            letters in _plain(item.text) for item in self._insertions
+        )
+
+    def _warn_about_evidence(
+        self,
+        pdf: pdfium.PdfDocument,
+        numbers: Iterable[int],
+        copies: Mapping[int, list[Line]] | None,
+        layers: TextLayers,
+    ) -> None:
+        """Report the headers and footers left out of a paper that may sign or identify it.
+
+        Without `copies`, which come from the text layer, it looks at what MinerU read.
+        """
+        lost: dict[str, int] = {}
+        for number in numbers:
+            if copies is None:
+                running = [x for x in self._page_blocks(number) if x.kind in {"header", "footer"}]
+                texts = [x for block in running for x in block.texts if not self._is_written(x)]
+            else:
+                lines = [line for line in copies.get(number, []) if is_evidence(line.text)]
+                texts = self._lost_copies(pdf[number - 1], number, lines, layers) if lines else []
+            for text in filter(is_evidence, texts):
+                lost.setdefault(text, number)
+        if lost:
+            self.warnings.append(
+                f"Page {min(lost.values())}: a header or footer that may sign or identify the "
+                f"document was left out: {'; '.join(lost)[:160]!r}. "
+                'Use the document type "general" to keep it.'
+            )
+
+    def _restore_running_text(self, repeated: set[str], last_page: int, *, is_scan: bool) -> None:
+        limit = _SAME_OCR if is_scan else _SAME_TEXT
+        running = [
+            block
+            for block in self._blocks
+            if block.texts
+            and (
+                block.kind in {"header", "footer"}
+                or (block.kind in _ASIDE_TYPES and is_evidence(block.texts[0]))
+            )
+        ]
         texts = [_LINK_RE.sub(r"\1", block.texts[0]).strip() for block in running]
-        first_page = min((block.page for block in self._blocks), default=1)
         for block, text in zip(running, texts, strict=True):
-            # The first page keeps its header, which may be the only place with the title
-            is_first = block.page == first_page and block.kind == "header"
-            others = (t for b, t in zip(running, texts, strict=True) if b.page != block.page)
+            # The first header may be the only place with the title, and the last footer with a
+            # signature
+            is_only_copy = (block.kind, block.page) in {("header", 1), ("footer", last_page)}
+            others = (
+                other
+                for x, other in zip(running, texts, strict=True)
+                if x.page != block.page
+                and (
+                    # The text layer of the PDF tells it better, when there is one
+                    not (is_scan and (is_evidence(text) or has_amount(text)))
+                    # Another signature or amount must stay, even if OCR only misread a letter
+                    or (x.page > block.page and is_copy(text, other, x.page - block.page))
+                )
+            )
             if len(_plain(text)) < 4:
                 continue
-            if not is_first and any(_similar(text, other) for other in others):
+            if not is_only_copy and (
+                _is_made_of(text, repeated) or any(_similar(text, x, limit) for x in others)
+            ):
                 continue
             if _plain(text) in _plain(self._page_text(block.page)):
                 continue
@@ -123,20 +299,40 @@ class MissingContentRecovery:
             offset = self._page_start(block.page) if is_header else self._page_end(block.page)
             self._insertions.append(_Insertion(offset, block.page, order, text))
 
-    def _recover_lines(self, page: pdfium.PdfPage, number: int, lines: list[_Line]) -> None:
+    def _recover_lines(
+        self, page: pdfium.PdfPage, number: int, lines: list[Line], layers: TextLayers
+    ) -> None:
         blocks = self._page_blocks(number)
-        covered = [x for x in lines if any(_covers(block.bbox, x.box) for block in blocks)]
+        covered = [x for x in lines if any(covers(block.bbox, x.box) for block in blocks)]
         missing = [line for line in lines if line not in covered]
         # A paragraph that crosses pages belongs to the block of the previous page
         nearby = self._markdown[self._page_start(number - 1) : self._page_start(number + 1)]
         written = _plain(_LINK_RE.sub(r"\1", nearby))
-        new = _new_lines(_segments(missing), written)
-        recovered: list[str] = []
+        # The margin of a block can reach the line below it, which MinerU did not read
+        unread = self._unread_lines(number, join_words(covered))
+        missing = [*join_words(missing), *unread]
+        others = [
+            *self._read_lines(number, join_words(covered)),
+            *self._read_lines(number - 1, join_words(layers.lines.get(number - 1, []))),
+        ]
+        lost = _without_copy(missing, others, written)
+        new = [
+            line
+            for line in _new_lines(missing, written, lost)
+            if line not in unread or (line in lost and not _is_garbled(line.text))
+        ]
+        recovered = self._recover_numbers(
+            number, [line for line in join_words(covered) if line not in new], written
+        )
         for cluster in _clusters(new, blocks):
             if sum(len(_plain(line.text)) for line in cluster) < 3:
                 continue
             # A block that cuts a sentence leaves loose words, so only a picture makes sense
-            is_cut = any(_is_neighbor(line.box, x.box) for line in cluster for x in covered)
+            is_cut = any(
+                _is_neighbor(line.box, x.box) and not any(covers(y.box, x.box) for y in unread)
+                for line in cluster
+                for x in covered
+            )
             if is_cut and sum(len(_plain(line.text)) for line in cluster) < _MIN_CUT_TEXT:
                 continue  # Usually a loose symbol of a formula at the edge of its block
             rows = (
@@ -144,7 +340,7 @@ class MissingContentRecovery:
                 if is_cut
                 else [escape_plain_text(row) for row in _join_sentences(_rows(cluster))]
             )
-            text = "\n\n".join(rows) if rows else self._crop(page, number, _union(cluster))
+            text = "\n\n".join(rows) if rows else self._crop(page, number, union(cluster))
             self._insertions.append(_Insertion(self._anchor(number, cluster), number, 5, text))
             recovered.append(" ".join(rows) if rows else "picture")
         if recovered:
@@ -154,21 +350,75 @@ class MissingContentRecovery:
                 f"Check its position: {sample!r}"
             )
 
-    def _check_tables(self, number: int, lines: list[_Line]) -> None:
+    def _unread_lines(self, number: int, lines: list[Line]) -> list[Line]:
+        """Return the lines in place of a block of plain text that does not have them."""
+        blocks = self._page_blocks(number)
+        read = self._read_lines(number, lines)
+        unread = []
+        for line in lines:
+            around = [block for block in blocks if covers(block.bbox, line.box)]
+            is_text = all(
+                block.kind in BODY_TYPES
+                and block.start is not None
+                # Formulas and links are written in another way
+                and not any(mark in text for text in block.texts for mark in _MARKUP)
+                for block in around
+            )
+            if around and is_text and line not in read:
+                unread.append(line)
+        return unread
+
+    def _read_lines(self, number: int, lines: list[Line]) -> list[Line]:
+        """Return the lines that MinerU wrote, unlike those inside a figure."""
+        blocks = [
+            (block.bbox, _plain(_HTML_TAG_RE.sub("", " ".join(block.texts))))
+            for block in self._page_blocks(number)
+            if block.start is not None
+        ]
+        return [
+            line
+            for line in lines
+            if any(covers(box, line.box) and _plain(line.text) in text for box, text in blocks)
+        ]
+
+    def _recover_numbers(self, number: int, covered: list[Line], written: str) -> list[str]:
+        """Restore the long numbers that are inside a block of text and not in the Markdown."""
+        blocks = [
+            block
+            for block in self._page_blocks(number)
+            if block.kind in BODY_TYPES and block.kind != "table" and block.start is not None
+        ]
+        recovered: list[str] = []
+        for line in covered:
+            block = next((item for item in blocks if covers(item.bbox, line.box)), None)
+            if (
+                block is not None
+                and _is_absent_number(line.text, written)
+                and not self._is_restored(line.text, number)
+            ):
+                text = escape_plain_text(line.text)
+                self._insertions.append(_Insertion(block.end, number, 5, text))
+                recovered.append(line.text)
+        return recovered
+
+    def _check_tables(self, number: int, lines: list[Line]) -> None:
         """Restore text that a table covers on the page but does not have in its cells."""
         for block in self._page_blocks(number):
             if block.kind != "table" or not block.image or block.start is None:
                 continue
             nearby = self._markdown[self._page_start(number) : self._page_start(number + 1)]
             written = _plain(_HTML_TAG_RE.sub("", nearby))
-            inside = _segments([line for line in lines if _covers(block.bbox, line.box)])
+            inside = join_words([line for line in lines if covers(block.bbox, line.box)])
             lost = [
                 line.text
                 for line in sorted(inside, key=lambda item: item.box[1])
-                if _letter_count(line.text) >= _MIN_CUT_TEXT
-                and not _is_garbled(line.text)
-                and _is_new(line.text, written)
-                and _has_absent_word(line.text, written)
+                if _is_absent_number(line.text, written)
+                or (
+                    _letter_count(line.text) >= _MIN_CUT_TEXT
+                    and not _is_garbled(line.text)
+                    and _is_new(line.text, written)
+                    and _has_absent_word(line.text, written)
+                )
             ]
             if not lost:
                 continue
@@ -214,14 +464,17 @@ class MissingContentRecovery:
         image.crop(area).save(self._image_root / name)
         return f"![Picture from page {number}]({name})"
 
-    def _anchor(self, number: int, cluster: list[_Line]) -> int:
+    def _anchor(self, number: int, cluster: list[Line]) -> int:
         """Return the end of the closest block above, in the same column."""
-        left, top, right, _ = _union(cluster)
+        left, top, right, _ = union(cluster)
+        first = min(cluster, key=lambda line: line.box[1])
         placed = [b for b in self._page_blocks(number) if b.start is not None]
         above = [
             block
             for block in placed
-            if block.bbox[3] <= top + 0.01 and min(block.bbox[2], right) > max(block.bbox[0], left)
+            if block.bbox[1] < top
+            and (block.bbox[3] <= top + 0.01 or covers(block.bbox, first.box))
+            and min(block.bbox[2], right) > max(block.bbox[0], left)
         ]
         if above:
             return max(above, key=lambda block: block.bbox[3]).end
@@ -241,148 +494,15 @@ class MissingContentRecovery:
         return " ".join(piece for piece in pieces if piece not in running)
 
 
-def _text_lines(page: pdfium.PdfPage) -> list[_Line]:
-    if page.get_rotation():
-        return []  # Positions would not match the blocks
-    left, bottom, right, top = page.get_cropbox()
-    width, height = right - left, top - bottom
-    if width <= 0 or height <= 0:
-        return []
-    text_page = page.get_textpage()
-    rects = [text_page.get_rect(index) for index in range(text_page.count_rects())]
-    unique = _without_overlaps(rects)
-    # Each copy of a repeated text also returns the letters of the other copies
-    letters = _unique_letters(text_page) if len(unique) < len(rects) else None
-    lines: list[_Line] = []
-    for x0, y0, x1, y1 in unique:
-        raw = (
-            text_page.get_text_bounded(x0, y0, x1, y1)
-            if letters is None
-            else _text_inside(letters, (x0, y0, x1, y1))
-        )
-        text = " ".join(raw.split())
-        box = (
-            (x0 - left) / width,
-            (top - y1) / height,
-            (x1 - left) / width,
-            (top - y0) / height,
-        )
-        if not text or not (0 <= box[0] <= 1 and 0 <= box[1] <= 1):
-            continue
-        # Fonts with extra spacing come as one piece per letter
-        if lines and _is_same_word(lines[-1].box, box, width / height):
-            last = lines.pop()
-            line = _Line(last.text + text, last.box)
-            lines.append(_Line(line.text, _union([line, _Line(text, box)])))
-        else:
-            lines.append(_Line(text, box))
-    return lines
-
-
-def _without_overlaps(rects: list[BBox]) -> list[BBox]:
-    """Drop copies of the same text printed on top of each other, as in some court rulings."""
-    kept: list[BBox] = []
-    buckets: dict[int, list[BBox]] = {}
-    for rect in rects:
-        row = round(rect[1])
-        near = [other for key in (row - 1, row, row + 1) for other in buckets.get(key, [])]
-        if any(_is_same_place(rect, other) for other in near):
-            continue
-        buckets.setdefault(row, []).append(rect)
-        kept.append(rect)
-    return kept
-
-
-def _is_same_place(a: BBox, b: BBox) -> bool:
-    tolerance = min(a[3] - a[1], b[3] - b[1]) * _COPY_TOLERANCE
-    return all(abs(x - y) <= tolerance for x, y in zip(a, b, strict=True))
-
-
-def _unique_letters(text_page: pdfium.PdfTextPage) -> list[tuple[str, BBox]]:
-    """Return the letters in reading order, each one only once per place."""
-    letters: list[tuple[str, BBox]] = []
-    seen: dict[tuple[str, int], list[BBox]] = {}
-    text = [text_page.get_text_range(index, 1) for index in range(text_page.count_chars())]
-    for index, char in enumerate(text):
-        box = text_page.get_charbox(index)
-        if char.strip():
-            row = round(box[1])
-            near = [other for key in (row - 1, row, row + 1) for other in seen.get((char, key), [])]
-            if any(_is_same_place(box, other) for other in near):
-                continue
-            seen.setdefault((char, row), []).append(box)
-        letters.append((char, box))
-    return letters
-
-
-def _text_inside(letters: list[tuple[str, BBox]], rect: BBox) -> str:
-    left, bottom, right, top = rect
-    return "".join(
-        char
-        for char, (x0, y0, x1, y1) in letters
-        if left <= (x0 + x1) / 2 <= right and bottom <= (y0 + y1) / 2 <= top
-    )
-
-
-def _visible(page: pdfium.PdfPage, lines: list[_Line]) -> list[_Line]:
-    """Drop text that a reader cannot see, which may be instructions aimed at an LLM."""
-    if not lines:
-        return []
-    image = render(page, _VISIBILITY_SCALE)
-    width, height = image.size
-    visible: list[_Line] = []
-    for line in lines:
-        left, top = int(line.box[0] * width), int(line.box[1] * height)
-        right = max(int(line.box[2] * width) + 1, left + 1)
-        bottom = max(int(line.box[3] * height) + 1, top + 1)
-        if contrast(image.crop((left, top, right, bottom))) >= _MIN_TEXT_CONTRAST:
-            visible.append(line)
-    return visible
-
-
-def _is_same_word(left: BBox, right: BBox, aspect: float) -> bool:
-    gap = (right[0] - left[2]) * aspect
-    line_height = max(left[3] - left[1], right[3] - right[1])
-    return _vertical_overlap(left, right) >= 0.6 and abs(gap) < line_height * 0.12
-
-
-def _is_at_edge(line: _Line) -> bool:
-    return line.box[1] < _EDGE or line.box[3] > 1 - _EDGE
-
-
-def _repeated_lines(layers: dict[int, list[_Line]]) -> set[str]:
-    counts = Counter(
-        shape
-        for lines in layers.values()
-        for shape in {_shape(x.text) for x in lines if _is_at_edge(x)}
-    )
-    # One letter alternatives repeat too, so only longer texts can be running headers
-    return {shape for shape, count in counts.items() if count >= 3 and len(shape) >= 6}
-
-
-def _segments(lines: list[_Line]) -> list[_Line]:
-    """Join the words of a sentence, since some PDFs store each word on its own."""
-    segments: list[_Line] = []
-    for line in sorted(lines, key=lambda item: item.box[0]):
-        for i, segment in enumerate(segments):
-            gap = line.box[0] - segment.box[2]
-            if -0.005 <= gap < _WORD_GAP and _vertical_overlap(line.box, segment.box) >= 0.6:
-                segments[i] = _Line(f"{segment.text} {line.text}", _union([segment, line]))
-                break
-        else:
-            segments.append(line)
-    return segments
-
-
-def _clusters(lines: list[_Line], blocks: Sequence[Block]) -> list[list[_Line]]:
+def _clusters(lines: list[Line], blocks: Sequence[Block]) -> list[list[Line]]:
     """Group lines that are close to each other and not separated by a block."""
     if not lines:
         return []
     height = median(line.box[3] - line.box[1] for line in lines)
-    groups: list[list[_Line]] = []
+    groups: list[list[Line]] = []
     for line in sorted(lines, key=lambda item: (item.box[1], item.box[0])):
         for group in groups:
-            box = _union(group)
+            box = union(group)
             gap_y = max(line.box[1] - box[3], 0)
             gap_x = max(line.box[0] - box[2], box[0] - line.box[2], 0)
             between = (box[0], box[3], box[2], line.box[1])
@@ -407,15 +527,15 @@ def _any_between(gap: BBox, blocks: Sequence[Block]) -> bool:
     )
 
 
-def _rows(cluster: list[_Line]) -> list[str]:
+def _rows(cluster: list[Line]) -> list[str]:
     """Return the text of each row, or nothing when only a picture would be faithful.
 
     That is the case of stacked text, such as a fraction, and of fonts without usable letters.
     """
-    rows: list[list[_Line]] = []
+    rows: list[list[Line]] = []
     for line in sorted(cluster, key=lambda item: (item.box[1] + item.box[3]) / 2):
         previous = rows[-1] if rows else []
-        overlap = max((_vertical_overlap(line.box, other.box) for other in previous), default=0.0)
+        overlap = max((vertical_overlap(line.box, other.box) for other in previous), default=0.0)
         if overlap >= 0.6:
             rows[-1].append(line)
         elif overlap > 0.12:
@@ -442,6 +562,22 @@ def _is_new(row: str, written: str) -> bool:
     if _letter_count(row) < 3:
         return bool(_plain(row))
     return _absent_share(row, written) > 0.5 or _is_only_in_pieces(row, written)
+
+
+def _is_absent_number(row: str, written: str) -> bool:
+    """Tell whether a line has a code, or is mainly a long number, that is not written.
+
+    MinerU can find the block of such a line and still leave it out of the text.
+    """
+    words = [_plain(word) for word in row.split()]
+    if any(_CODE_RE.fullmatch(word) and word not in written for word in words):
+        return True
+    if _letter_count(row) >= _MIN_CUT_TEXT:
+        return False
+    return any(
+        number.isdecimal() and len(number) >= _MIN_ID_DIGITS and number not in written
+        for number in words
+    )
 
 
 def _is_only_in_pieces(row: str, written: str) -> bool:
@@ -484,13 +620,34 @@ def _chunks(row: str) -> list[str]:
     return [text[i : i + _CHUNK] for i in range(max(len(text) - _CHUNK + 1, 1))]
 
 
-def _new_lines(lines: list[_Line], written: str) -> list[_Line]:
+def _without_copy(lines: list[Line], others: list[Line], written: str) -> list[Line]:
+    """Return the lines whose only copies in the Markdown belong to other lines of the PDF.
+
+    Forms and clinical cases repeat almost the same sentences, so a lost "Irritability: Maximal"
+    looks written when "Severity: Maximal" and "Irritability: Minimal" are. Each line takes its own
+    copy out of the text, the longest first, and a lost one finds nothing in what is left.
+    """
+    rest = written
+    unmatched: list[Line] = []
+    owners = [(line, False) for line in others] + [(line, True) for line in lines]
+    for line, is_candidate in sorted(owners, key=lambda item: -len(_plain(item[0].text))):
+        text = _plain(line.text)
+        if len(text) < _CHUNK:
+            break
+        if text in rest:
+            rest = rest.replace(text, _TAKEN, 1)
+        elif is_candidate:
+            unmatched.append(line)
+    return [line for line in unmatched if _absent_share(line.text, rest) > _MIN_LOST_SHARE]
+
+
+def _new_lines(lines: list[Line], written: str, without_copy: list[Line]) -> list[Line]:
     """Return the lines that are absent from the Markdown.
 
     A line that only resembles a sentence of a nearby page is kept when it touches a new line,
     since both belong to the same lost paragraph.
     """
-    new = [line for line in lines if _is_new(line.text, written)]
+    new = [line for line in lines if line in without_copy or _is_new(line.text, written)]
     similar = [
         line
         for line in lines
@@ -517,7 +674,7 @@ def _has_absent_word(text: str, written: str) -> bool:
 
 def _is_neighbor(a: BBox, b: BBox) -> bool:
     gap = max(a[0] - b[2], b[0] - a[2])
-    return _vertical_overlap(a, b) >= 0.6 and gap < 0.015
+    return vertical_overlap(a, b) >= 0.6 and gap < 0.015
 
 
 def _join_sentences(rows: list[str]) -> list[str]:
@@ -531,29 +688,6 @@ def _join_sentences(rows: list[str]) -> list[str]:
     return joined
 
 
-def _vertical_overlap(a: BBox, b: BBox) -> float:
-    shared = min(a[3], b[3]) - max(a[1], b[1])
-    return shared / max(min(a[3] - a[1], b[3] - b[1]), 1e-6)
-
-
-def _covers(block: BBox, line: BBox) -> bool:
-    x, y = (line[0] + line[2]) / 2, (line[1] + line[3]) / 2
-    return (
-        block[0] - _MARGIN <= x <= block[2] + _MARGIN
-        and block[1] - _MARGIN <= y <= block[3] + _MARGIN
-    )
-
-
-def _union(lines: list[_Line]) -> BBox:
-    boxes = [line.box for line in lines]
-    return (
-        min(box[0] for box in boxes),
-        min(box[1] for box in boxes),
-        max(box[2] for box in boxes),
-        max(box[3] for box in boxes),
-    )
-
-
 def _letter_count(text: str) -> int:
     return sum(char.isalpha() for char in text)
 
@@ -562,15 +696,18 @@ def _plain(text: str) -> str:
     return re.sub(r"[\W_]+", "", text).casefold()
 
 
-def _shape(text: str) -> str:
-    """Ignore digits, so a header with the page number still counts as repeated."""
-    return re.sub(r"[\W\d_]+", "", text).casefold()
+def _is_made_of(text: str, repeated: set[str]) -> bool:
+    """Tell whether a header, which may have many lines, has almost only repeated ones."""
+    shape = rest = shape_of(text)
+    for line in sorted(repeated, key=len, reverse=True):
+        rest = rest.replace(line, "")
+    return len(rest) < len(shape) * _MAX_NEW_SHARE
 
 
-def _similar(a: str, b: str) -> bool:
-    a, b = _shape(a), _shape(b)
+def _similar(a: str, b: str, limit: float) -> bool:
+    a, b = shape_of(a), shape_of(b)
     if not a or not b:
         return a == b
     if min(len(a), len(b)) >= 6 and (a in b or b in a):
         return True
-    return SequenceMatcher(None, a, b).ratio() > 0.8
+    return SequenceMatcher(None, a, b).ratio() > limit

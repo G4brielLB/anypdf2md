@@ -31,4 +31,8 @@ jobs:
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync mypy src tests
       - run: uv run --no-sync pytest --cov=anypdf2md --cov-report=term-missing
+      - name: The MCP server needs nothing outside its own extra
+        run: >-
+          uv run --isolated --locked --extra mcp
+          python -c "import anypdf2md.mcp_server.server"
       - run: uv build

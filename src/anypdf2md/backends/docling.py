@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+from anypdf2md.backends.ligatures import with_right_ligatures
 from anypdf2md.backends.worker_process import WorkerProcess
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document
@@ -32,4 +33,7 @@ class DoclingBackend:
             raise RuntimeError(
                 "Docling is not installed. Install the 'docling' extra: anypdf2md[docling]"
             )
-        return self._worker.convert(pdf_path)
+        with with_right_ligatures(pdf_path) as readable:
+            document = self._worker.convert(readable)
+        document.source_pdf = pdf_path
+        return document

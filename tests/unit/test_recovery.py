@@ -8,6 +8,7 @@ import pytest
 
 from anypdf2md.backends.mineru_layout import Block, locate_blocks
 from anypdf2md.backends.recovery import MissingContentRecovery
+from anypdf2md.backends.text_layer import TextLayers
 
 _WIDTH, _HEIGHT = 600, 800
 Text = tuple[float, float, str]
@@ -219,3 +220,153 @@ def test_line_already_written_in_one_place_does_not_return_twice(tmp_path: Path)
 
     assert result.count("LIBERAL") == 1
     assert not warnings
+
+
+def test_page_size_inherited_from_the_document_is_used(tmp_path: Path) -> None:
+    pdf = _pdf(tmp_path / "x.pdf", [[(50, 300, _QUESTION)]])
+    box = f" /MediaBox [0 0 {_WIDTH} {_HEIGHT}]"
+    data = pdf.read_text("latin-1").replace(box, " " * len(box))
+    data = data.replace("<< /Type /Pages", f"<<{box} /Type /Pages")
+    pdf.write_text(data, "latin-1")
+    layers = TextLayers(pdf)
+    line = layers.lines[1][0]
+    assert line.box[3] == pytest.approx(300 / _HEIGHT, abs=0.01)
+
+
+@pytest.mark.parametrize("trust", [True, False])
+def test_similar_titles_at_the_top_of_two_pages_are_not_copies(tmp_path: Path, trust: bool) -> None:
+    titles = ["CLAUSE EIGHT - DUTIES OF THE CONTRACTOR", "CLAUSE NINE - DUTIES OF THE CONTRACTED"]
+    texts = ["The first page has its own text.", "The second page has another one."]
+    pages: list[list[Text]] = [[(50, 40, "Cover of it")]]
+    pages += [[(50, 300, text)] for text in texts]
+    pdf = _pdf(tmp_path / "x.pdf", pages)
+    blocks = [Block(1, "text", (0.0, 0.0, 1.0, 0.2), ("Cover of it",))]
+    for page, (title, text) in enumerate(zip(titles, texts, strict=True), 2):
+        blocks.append(Block(page, "header", (0.1, 0.02, 0.9, 0.05), (title,)))
+        blocks.append(Block(page, "text", (0.0, 0.3, 1.0, 1.0), (text,)))
+    markdown = "\n\n".join(["Cover of it", *texts])
+    locate_blocks(markdown, blocks)
+    recovery = MissingContentRecovery(markdown, blocks, tmp_path)
+    result = recovery.run(pdf, [1, 2, 3], trust_text_layer=trust, running_text=True)
+    assert all((title in result) == trust for title in titles)
+
+
+@pytest.mark.parametrize("is_written", [False, True])
+def test_long_number_lost_inside_a_block_returns_once(tmp_path: Path, is_written: bool) -> None:
+    lawsuit, lost, similar = "0020411-53.2011.4.01.3900", "201139009318323", "201139009312322"
+    heading = f"{lawsuit} {lost}" if is_written else lawsuit
+    markdown = f"{similar}\n\n{heading}\n\n{_NEXT}"
+    blocks = [
+        _block(1, "text", 180, 205, similar),
+        _block(1, "paragraph_title", 280, 325, heading),
+        _block(1, "text", 480, 505, _NEXT),
+    ]
+    page: list[Text] = [
+        (50, 200, similar),
+        (50, 300, lawsuit),
+        (50, 320, lost),
+        (50, 500, _NEXT),
+    ]
+
+    result, warnings = _run(tmp_path, markdown, blocks, [page])
+
+    assert result.count(lost) == 1
+    assert result.index(lawsuit) < result.index(lost) < result.index(_NEXT)
+    assert bool(warnings) is not is_written
+
+
+def test_number_misread_in_a_table_returns_below_it(tmp_path: Path) -> None:
+    right, wrong = "19052715164650000000056576143", "1905271516465000000056576143"
+    table = f"<table><tr><td>Document</td><td>{wrong}</td></tr></table>"
+    blocks = [_block(1, "table", 100, 700, table)]
+    blocks[0].image = "images/t.webp"
+    result, warnings = _run(tmp_path, table, blocks, [[(50, 120, "Document"), (250, 120, right)]])
+    assert right in result.split("</table>")[1]
+    assert right in warnings[0]
+
+
+_CASE = "Irritability: Maximal"
+
+
+def test_a_lost_line_returns_when_only_another_line_has_its_words(tmp_path: Path) -> None:
+    """Clinical cases and contracts repeat almost the same lines."""
+    first = "Severity: Maximal irritability: maximal in case one"
+    blocks = [_block(1, "text", 285, 305, first), _block(1, "text", 485, 505, _NEXT)]
+    page: list[Text] = [(50, 300, first), (50, 400, _CASE), (50, 500, _NEXT)]
+
+    result, warnings = _run(tmp_path, f"{first}\n\n{_NEXT}", blocks, [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", first, _CASE, _NEXT]
+    assert "Page 1" in warnings[0]
+
+
+def test_a_line_that_is_written_outside_its_block_is_not_added_again(tmp_path: Path) -> None:
+    source = f"{_QUESTION}\n\n{_CASE}\n\n{_NEXT}"
+    blocks = [_block(1, "text", 285, 305, _QUESTION), _block(1, "text", 485, 505, _NEXT)]
+    page: list[Text] = [(50, 300, _QUESTION), (50, 400, _CASE), (50, 500, _NEXT)]
+
+    result, warnings = _run(tmp_path, source, blocks, [page])
+
+    assert result.count(_CASE) == 1
+    assert warnings == []
+
+
+def test_text_inside_a_figure_does_not_take_the_copy_of_another_line(tmp_path: Path) -> None:
+    source = f"{_QUESTION}\n\n{_CASE}\n\n{_NEXT}"
+    figure = _block(1, "image", 585, 705)
+    blocks = [
+        _block(1, "text", 285, 305, _QUESTION),
+        _block(1, "text", 485, 505, _NEXT),
+        figure,
+    ]
+    page: list[Text] = [
+        (50, 300, _QUESTION),
+        (50, 400, _CASE),
+        (50, 500, _NEXT),
+        (50, 650, _CASE),
+    ]
+
+    result, _ = _run(tmp_path, source, blocks, [page])
+
+    assert result.count(_CASE) == 1
+
+
+def test_a_line_that_only_the_margin_of_a_block_reaches_is_recovered(tmp_path: Path) -> None:
+    """In small print, the block of a line is close enough to the next one to seem to have it."""
+    above = "Severe: Maximal"
+    blocks = [_block(1, "text", 288, 305, above), _block(1, "text", 314, 505, _NEXT)]
+    page: list[Text] = [(50, 300, above), (50, 311, _CASE), (50, 500, _NEXT)]
+
+    result, warnings = _run(tmp_path, f"{above}\n\n{_NEXT}", blocks, [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", above, _CASE, _NEXT]
+    assert "Page 1" in warnings[0]
+
+
+def test_a_formula_inside_a_block_is_not_taken_for_a_lost_line(tmp_path: Path) -> None:
+    source = r"Here the value is $\\frac { a } { b }$ for every one of the cases"
+    blocks = [_block(1, "text", 280, 325, source)]
+    page: list[Text] = [(50, 300, "Here the value is a/b for"), (50, 320, "every one of the cases")]
+    result, warnings = _run(tmp_path, source, blocks, [page])
+    assert result == f"<!-- page: 1 -->\n\n{source}"
+    assert warnings == []
+
+
+@pytest.mark.parametrize("kind", ["text", "table"])
+def test_a_misread_hash_is_added(tmp_path: Path, kind: str) -> None:
+    right = "114c42c4c7528907a496dd57dacde782ba2ff3d91c97250da864ba06146b6fed"
+    wrong = right.replace("a496", " 496")
+    source = f"<table><tr><td>{wrong}</td></tr></table>" if kind == "table" else wrong
+    blocks = [_block(1, kind, 280, 325, source)]
+    blocks[0].image = "images/t.webp" if kind == "table" else ""
+    result, warnings = _run(tmp_path, source, blocks, [[(50, 300, right)]])
+    assert result.count(right) == 1
+    assert "Page 1" in warnings[0]
+
+
+def test_a_number_restored_as_a_header_is_not_added_again(tmp_path: Path) -> None:
+    lawsuit = "0019611-25.2011.4.01.3900"
+    blocks = [_block(1, "header", 288, 302, lawsuit), _block(1, "text", 299, 340, _QUESTION)]
+    page: list[Text] = [(50, 300, lawsuit), (50, 330, _QUESTION)]
+    result, _ = _run(tmp_path, _QUESTION, blocks, [page], running_text=True)
+    assert result.count(lawsuit) == 1

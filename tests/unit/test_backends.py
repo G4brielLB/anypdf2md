@@ -222,3 +222,13 @@ def test_xml_record_in_the_pdf_keywords_is_ignored(tmp_path: Path) -> None:
     path = tmp_path / "bill.pdf"
     writer.write(path)
     assert extract_basic_metadata(path, "Body", [])[0].keywords == []
+
+
+def test_page_printed_from_a_browser_has_no_title_or_author(tmp_path: Path) -> None:
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    writer.add_metadata({"/Title": "https:/site.org/articles/1/pdf", "/Author": "Jane Roe"})
+    path = tmp_path / "paper.pdf"
+    writer.write(path)
+    metadata = extract_basic_metadata(path, "Body", [])[0]
+    assert (metadata.title, metadata.authors) == ("paper", [])

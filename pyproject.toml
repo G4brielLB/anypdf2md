@@ -18,6 +18,8 @@ keywords = [
     "markdown",
     "llm",
     "ai-agents",
+    "mcp",
+    "mcp-server",
     "rag",
     "ocr",
     "scientific-papers",
@@ -65,7 +67,14 @@ docling = [
     "ocrmac>=1.0.0; sys_platform == 'darwin'",
     "onnxruntime>=1.20.0; sys_platform != 'darwin'",
 ]
+mcp = [
+    "mcp>=2.4.0,<3",
+    # Installs MinerU when the user asks the assistant for it
+    "uv>=0.9.7",
+]
 dev = [
+    "mcp>=2.4.0,<3",
+    "uv>=0.9.7",
     "mypy>=1.13.0",
     "pytest>=8.3.0",
     "pytest-cov>=6.0.0",
@@ -112,7 +121,7 @@ warn_unused_configs = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["docling", "docling.*", "pypdfium2"]
+module = ["docling", "docling.*", "pypdfium2", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

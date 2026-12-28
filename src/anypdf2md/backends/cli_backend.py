@@ -19,6 +19,7 @@ from anypdf2md.backends.common import (
     parse_sections_from_markdown,
     parse_tables_from_markdown,
 )
+from anypdf2md.backends.ligatures import with_right_ligatures
 from anypdf2md.config.settings import ConversionConfig
 from anypdf2md.domain.models import Document
 
@@ -57,9 +58,10 @@ class CliBackend(ABC):
     def _build_arguments(self, pdf_path: Path, output_dir: Path) -> list[str]:
         """Arguments that make the converter write its result inside `output_dir`."""
 
-    def _extract(self, executable: str, pdf_path: Path, output_dir: Path) -> None:
-        """Run the converter; override it to use more than one execution."""
+    def _extract(self, executable: str, pdf_path: Path, output_dir: Path) -> BackendOutput | None:
+        """Run the converter and read its result; override it to use more than one execution."""
         self._run([executable, *self._build_arguments(pdf_path, output_dir)])
+        return self._read_output(output_dir, pdf_path)
 
     def _read_output(self, output_dir: Path, pdf_path: Path) -> BackendOutput | None:
         """Return the Markdown and the folder its image links are relative to."""
@@ -80,10 +82,11 @@ class CliBackend(ABC):
             )
 
         start = time.perf_counter()
-        with tempfile.TemporaryDirectory(prefix=f"anypdf2md_{self.name}_") as tmp_dir:
-            output_dir = Path(tmp_dir)
-            self._extract(executable, pdf_path, output_dir)
-            output = self._read_output(output_dir, pdf_path)
+        with (
+            with_right_ligatures(pdf_path) as readable,
+            tempfile.TemporaryDirectory(prefix=f"anypdf2md_{self.name}_") as tmp_dir,
+        ):
+            output = self._extract(executable, readable, Path(tmp_dir))
             if output is None:
                 raise RuntimeError(f"{self.label} produced no Markdown output for {pdf_path.name}")
             raw_markdown, image_root, warnings = output
@@ -114,13 +117,14 @@ class CliBackend(ABC):
             elapsed_seconds=time.perf_counter() - start,
         )
 
-    def _run(self, command: list[str]) -> None:
+    def _run(self, command: list[str], page_count: int = 1) -> None:
+        groups = -(-page_count // self._config.backend_timeout_pages)
         proc = subprocess.run(
             command,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            timeout=self._config.backend_timeout_seconds,
+            timeout=self._config.backend_timeout_seconds * groups,
             env=converter_env(),
             check=False,
         )

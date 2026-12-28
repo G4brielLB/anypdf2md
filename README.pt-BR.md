@@ -10,7 +10,7 @@ Converte **qualquer PDF** em Markdown limpo (e, se você quiser, HTML5 semântic
 |---|---|
 | Artigos científicos (1 ou 2 colunas, digitais ou escaneados) | Foco do projeto, medido na comparação abaixo |
 | Leis, protocolos clínicos e apostilas | Bom. Use `--type general`. Texto e doses bateram com o PDF nas amostras conferidas |
-| Decisões judiciais, petições e contratos digitais | Bom para o corpo do texto. Use `--type general`. Quem assinou e qual é a vara podem faltar: veja [Limitações conhecidas](#limitações-conhecidas) |
+| Decisões judiciais, petições e contratos digitais | Bom para o corpo do texto. Use `--type general`. Confira quem assinou e qual é a vara: veja [Limitações conhecidas](#limitações-conhecidas) |
 | Diários oficiais e escaneados com carimbos ou manuscritos | Confira com o original. Pode faltar texto ou aparecer texto inventado |
 | Provas, formulários e slides | Bom para texto. Confira alternativas com fórmulas, caixas de marcação e tabelas dentro de imagens |
 | Datasheets e relatórios com tabelas densas | Use com cuidado. Os valores são mantidos, mas células mescladas podem ir para a coluna errada |
@@ -25,12 +25,12 @@ Encontradas em documentos reais. **Um relatório sem avisos não prova que o tex
 
 - **Texto inventado em escaneados.** Manuscritos, assinaturas e carimbos podem virar palavras que não existem no documento. Em um escaneado, uma página com carimbo e manuscrito ganhou a frase em inglês "Can be given a 70%". O resultado pode mudar de um computador para outro.
 - **Texto que some sem aviso.** No mesmo escaneado, o título de um projeto de lei sumiu da página. Em um diário oficial, um processo perdeu um advogado e o réu. Essa página tinha aviso, mas ele não dizia o que faltava. Em um contrato digital, as palavras de um link sumiram do meio de uma frase.
-- **Assinaturas e nome da vara.** Cabeçalhos e rodapés repetidos são removidos. Em documentos judiciais, eles podem ser o único lugar com o signatário, a data da assinatura, o número do documento ou a vara.
-- **Palavras coladas.** Alguns PDFs, como acórdãos do STF, perdem espaços em nomes e letras maiúsculas: `PAULOMACHADOGUIMARÃES`. Uma busca pelo nome não o encontra.
+- **Assinaturas e nome da vara.** Com `--type general`, um cabeçalho ou rodapé que se repete é escrito uma vez, na última página em que aparece, então o signatário, a data da assinatura, o número do documento e o link ficam no texto. Ele é escrito de novo quando algum desses dados muda. Com `--type paper`, cabeçalhos e rodapés repetidos são removidos, e o relatório avisa quando algum deles pode assinar ou identificar o documento. Em um escaneado, ficam o rodapé da última página e cada assinatura ou valor diferente, como o OCR leu. Assinaturas digitais e carimbos que um programa colocou sobre a página são escritos no fim dela com o MinerU, e o relatório avisa quando algum não tem texto para ler. O texto nunca prova que uma assinatura é válida.
+- **Palavras coladas.** Alguns PDFs, como acórdãos do STF, perdem espaços em nomes e letras maiúsculas: `PAULOMACHADOGUIMARÃES`. Uma busca de texto pelo nome não o encontra. A busca do servidor MCP encontra.
 - **Sublinhado quebrado.** As tags `<u>` podem cortar uma palavra, como em `<u>extingo o feit</u>o`, o que também atrapalha a busca.
 - **Ano do artigo.** Sem DOI, ano no nome do arquivo ou data impressa na primeira página, o ano é apenas a data de criação do arquivo PDF. O relatório avisa. Com `--type general`, essa data não é usada.
 - **DOI do artigo.** Ele é conferido comparando o título registrado no CrossRef com o documento. Com `--no-fetch-doi`, ou quando a consulta falha, não há essa conferência, e um DOI citado no começo do artigo pode ser tomado como o dele. Um DOI correto também pode ficar de fora, com aviso, quando o título registrado é muito diferente do impresso.
-- **Páginas sem marcador.** Uma página que só tinha cabeçalho, rodapé ou carimbo pode ficar sem `<!-- page: N -->`. Os números das outras páginas continuam certos.
+- **Páginas sem marcador.** Uma página em que não sobrou nada depois de remover cabeçalho, rodapé ou carimbo pode ficar sem `<!-- page: N -->`. Os números das outras páginas continuam certos.
 
 Em uso jurídico, médico ou financeiro, confira nomes, datas, valores e prazos no PDF, que por padrão fica guardado ao lado do Markdown.
 
@@ -63,7 +63,7 @@ Cinco papers de acesso aberto (92 páginas), avaliados contra o HTML oficial do 
 
 É um teste pequeno, feito pelo autor do projeto, com 26 equações e 267 linhas de tabela. O Docling decodifica equações com uma opção que vem desligada. Veja [método, versões e resultados por paper](benchmarks/README.md).
 
-> **Privacidade por padrão**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina, a menos que você autorize explicitamente uma API externa para o `--review`.
+> **Privacidade por padrão**: nenhum conteúdo de PDF (texto, imagens, páginas ou trechos) sai da sua máquina, a menos que você autorize explicitamente uma API externa para o `--review` ou use o [servidor MCP](#servidor-mcp): o que o assistente lê é enviado à empresa que o opera, como a Anthropic.
 > - A conversão (layout, 2 colunas, tabelas, equações LaTeX, figuras e OCR) roda na sua máquina. A internet é usada para baixar os modelos na primeira vez e, em artigos, para consultar o DOI (veja abaixo).
 > - A revisão opcional com visão (`--review`) usa um servidor local (LM Studio, Ollama ou compatível com OpenAI). O código bloqueia hosts remotos por padrão; só com `allow_remote_host = true` as páginas sinalizadas podem ir para uma API externa, com aviso no relatório.
 > - A consulta por DOI (CrossRef), ligada por padrão em artigos e desligada com `--no-fetch-doi`, envia **apenas** o identificador DOI e é 100% *fail-safe* (nunca interrompe a conversão se offline ou indisponível).
@@ -119,6 +119,57 @@ anypdf2md convert relatorio.pdf --type general
 
 ---
 
+## Servidor MCP
+
+Com o servidor MCP, um assistente como o Claude Desktop converte um PDF longo uma única vez e depois lê só as partes necessárias, com o número das páginas para citar. Ele roda no seu computador e é iniciado pelo próprio assistente.
+
+**Privacidade:** a conversão é local, mas tudo o que o assistente lê (páginas, trechos, imagens) é enviado à empresa que o opera (a Anthropic, no caso do Claude), como acontece com um arquivo anexado na conversa. Conversão local não quer dizer que o conteúdo fica no seu computador. Verifique se você pode fazer isso com um documento sigiloso, como o de um cliente ou de um processo.
+
+**Sem usar o terminal:** o Claude Desktop pode instalar tudo a partir de um único arquivo. Veja [Como usar o AnyPDF2MD no Claude Desktop](https://github.com/G4brielLB/anypdf2md/blob/main/docs/claude-desktop.pt-BR.md). Os passos abaixo são para outros assistentes, ou para quem prefere o terminal.
+
+Instale o extra. O MinerU pode ser instalado como mostrado em [Requisitos e Instalação](#requisitos-e-instalação), ou depois, pelo próprio assistente:
+
+```bash
+uv tool install --python 3.12 "anypdf2md[mcp]"
+```
+
+No Claude Desktop, abra **Configurações > Desenvolvedor > Editar configuração**, adicione o servidor e feche e abra o aplicativo por completo:
+
+```json
+{
+  "mcpServers": {
+    "anypdf2md": { "command": "anypdf2md", "args": ["mcp"] }
+  }
+}
+```
+
+Se o aplicativo não encontrar o comando, escreva o caminho completo: `/Users/<voce>/.local/bin/anypdf2md` no macOS, ou `C:\\Users\\<voce>\\.local\\bin\\anypdf2md.exe` no Windows. No Claude Code, rode `claude mcp add anypdf2md -- anypdf2md mcp`.
+
+Se o MinerU ainda não estiver instalado, pergunte *"O anypdf2md está pronto?"*. O assistente mostra o tamanho dos downloads e só instala depois que você concordar: de 0,6 a 0,8 GB com os modelos `basic`, ou cerca de 2 GB com os `standard`. Tudo fica em `~/.anypdf2md`, sem alterar um MinerU que você já tenha. As conversões com MinerU ou Docling nunca baixam nada aqui. O Marker cuida dos próprios modelos e pode baixá-los.
+
+Depois é só pedir, por exemplo: *"Converta ~/Downloads/contrato.pdf e me diga as cláusulas de rescisão, com as páginas."* Um arquivo anexado na conversa não funciona, porque o servidor precisa do caminho dele no computador. No Windows, clique com o botão direito no arquivo e escolha **Copiar como caminho**.
+
+| Ferramenta | O que faz |
+|---|---|
+| `get_status` | Diz se está tudo pronto, e o andamento da instalação |
+| `start_setup` | Instala o MinerU e os modelos, depois que você concordar |
+| `convert_pdf` | Inicia a conversão e devolve um id na hora. O mesmo PDF nunca é convertido duas vezes |
+| `check_conversion` | Andamento, e os avisos quando fica pronto |
+| `stop_conversion` | Cancela uma conversão em espera ou em andamento |
+| `list_documents` | Documentos já convertidos |
+| `get_outline` | Títulos com páginas e tamanhos, avisos e figuras |
+| `read_pages`, `read_section` | Texto com marcadores de página e os avisos dessas páginas |
+| `search_document` | Busca palavras e frases, sem diferenciar acentos, maiúsculas e tipografia |
+| `view_page`, `view_figure` | A página original ou uma figura, como imagem, para conferir o texto |
+
+- Os documentos ficam em `~/anypdf2md`, ou na pasta de `--output`, `mcp.output_dir` ou `paths.default_output_dir`. Para remover um documento, apague a pasta dele. Uma pasta sincronizada pelo OneDrive envia os documentos para a Microsoft, e o assistente avisa sobre isso.
+- Estas variáveis de ambiente substituem o arquivo de configuração: `ANYPDF2MD_OUTPUT_DIR`, `ANYPDF2MD_ENGINE_DIR` (no lugar de `~/.anypdf2md`), `ANYPDF2MD_GENERAL_DOCUMENTS` e `ANYPDF2MD_FETCH_DOI` (`true` ou `false`). As pastas precisam ser caminhos completos.
+- Um PDF é convertido por vez, mesmo com vários assistentes abertos. Uma conversão que falha ou é cancelada mantém o resultado anterior. Fechar o assistente cancela as conversões em andamento. Uma instalação interrompida pode ser continuada.
+- O `--review` nunca é usado aqui, mesmo que esteja ligado no arquivo de configuração.
+- As [limitações](#limitações-conhecidas) também valem: peça ao assistente para olhar a página original antes de confiar em um nome, uma data ou um valor.
+
+---
+
 ## Requisitos e Instalação
 
 Você precisa de:
@@ -165,7 +216,9 @@ O MinerU, backend padrão, precisa de cerca de 4 GB só para carregar os modelos
 Testado em um Mac de 32 GB, onde um PDF de 108 páginas chegou a 7,8 GB inteiro e a 4,8 GB com o limite de um computador de 8 GB, e em um contêiner Linux limitado a 7,5 GB, onde um paper de 9 páginas chegou a 5,7 GB e levou 61 segundos sem placa de vídeo. As outras linhas são estimativas, então [relatos de outros computadores](https://github.com/G4brielLB/anypdf2md/issues) são bem-vindos.
 
 - O terminal, o log da interface gráfica e o campo `notices` do JSON avisam quando um PDF é dividido ou a memória livre parece pouca.
+- **Sem placa de vídeo:** o MinerU roda no nível `basic`, porque o `standard` demorou 17 vezes mais no processador em nosso teste (8 páginas com tabelas e escaneados, em um Apple M6). O `basic` é tão bom quanto em texto digital, mas erra mais em fórmulas e em escaneados ruins. Para esses casos, use `mineru_tier = "standard"`.
 - **Placa de vídeo dedicada:** o cálculo considera a RAM, não a memória da placa. O MinerU pede 8 GB de VRAM no nível padrão. Com 4 GB, use `mineru_tier = "basic"`.
+- **Páginas simples dispensam os modelos de IA.** Sem placa de vídeo, ou quando o PDF não cabe de uma vez na memória, um PDF digital com pelo menos metade de texto simples é lido de dois jeitos: as páginas simples usam o nível leve do MinerU (`flash`), e só tabelas, fórmulas, figuras e escaneados usam o completo. Uma página só fica no nível leve se cada parágrafo dela bater com o texto do PDF, na mesma ordem, e se não houver nela campo de formulário, anotação, carimbo digital nem texto escondido. Quando não há certeza do lugar de alguma página, o nível completo lê o PDF inteiro. Em uma página duvidosa, o `flash` ainda pode carregar os modelos pequenos do MinerU. Os erros claros nas marcas de título (`#`) dessas páginas são corrigidos, mas alguns ficam: uma linha de texto comum ainda pode aparecer marcada, e um título sem número pode ficar de fora. O próprio MinerU diz se tem placa de vídeo. Quando ele ainda não sabe, o que acontece antes da primeira conversão em alguns computadores com vídeo integrado, o nível completo lê tudo. Para decidir por conta própria, use `mineru_fast_plain_pages` com `"on"` ou `"off"`.
 - Para escolher o tamanho das partes, ajuste `pages_per_chunk` no arquivo de configuração, ou use `0` para nunca dividir.
 
 ---
@@ -380,6 +433,7 @@ src/anypdf2md/
 ├── quality/       # Verificadores SRP (ordem de leitura, tabelas MD/HTML, figuras↔legendas, referências, YAML)
 ├── llm/           # Cliente compatível com OpenAI, detecção de modelos, renderizador PNG e revisor cirúrgico (--review)
 ├── services/      # Serviços SRP (Citekey, PypdfCompressor, Renderers, Writer, Pipeline, Factory)
+├── mcp_server/    # Servidor MCP local para assistentes (extra opcional `mcp`)
 ├── ui/            # Web UI local em 127.0.0.1 com drag-and-drop (stdlib puro, zero dependências extras)
 └── cli/           # CLI Typer + Rich
 ```
@@ -400,6 +454,6 @@ uv build
 - **Integração com Zotero**: importar destaques (incluindo cores) e comentários via API local / Better BibTeX no bloco `<!-- anypdf2md:zotero:start/end -->`, ligando cada destaque ao trecho no Markdown pelo `citekey`.
 - **Sync avançado com Obsidian Leituras / Dataview**: atualização incremental de campos de status, datas e projetos sem tocar em anotações manuais.
 - **Automação**: pasta monitorada (`anypdf2md watch`).
-- **Ecossistema**: servidor MCP e plugin dedicado para Obsidian.
+- **Ecossistema**: plugin dedicado para Obsidian.
 
 Para contribuir, veja [CONTRIBUTING.md](CONTRIBUTING.md); para relatar vulnerabilidades, [SECURITY.md](SECURITY.md). Agentes de IA seguem o [AGENTS.md](AGENTS.md). Licenciado sob [GNU AGPL-3.0](LICENSE).

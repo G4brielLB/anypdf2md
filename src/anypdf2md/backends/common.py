@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pypdfium2 as pdfium
 from pypdf import PdfReader
 
 from anypdf2md.domain.models import Figure, Metadata, Page, Section, Table
@@ -15,6 +16,7 @@ from anypdf2md.text_patterns import HEADING_RE, MATH_RE, find_own_doi
 
 # No word boundaries: dates come as "D:20240501..." and file names as "paper2024v2"
 _EMBEDDED_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
+_WEB_ADDRESS_RE = re.compile(r"https?:/|www\.", re.IGNORECASE)
 _MARKUP_RE = re.compile(r"</\w+>")
 _MD_TABLE_RE = re.compile(
     r"(?:^\|.+\|\s*\n^\|[\s:|-]+\|\s*\n(?:^\|.+\|\s*(?:\n|$))*)",
@@ -171,20 +173,22 @@ def extract_basic_metadata(
     markdown: str,
     sections: list[Section],
 ) -> tuple[Metadata, int]:
-    """Read embedded PDF metadata and page count using pypdf, combined with Markdown hints."""
+    """Read embedded PDF metadata and page count, combined with Markdown hints."""
     pdf_title = ""
     authors: list[str] = []
     keywords: list[str] = []
     year: int | None = None
     year_is_guess = False
-    page_count = 1
+    page_count = count_pages(pdf_path)
 
     try:
         reader = PdfReader(str(pdf_path))
-        page_count = max(len(reader.pages), 1)
         raw_meta: Any = reader.metadata or {}
         pdf_title = str(raw_meta.get("/Title") or "").strip()
         raw_author = str(raw_meta.get("/Author") or "").strip()
+        if _WEB_ADDRESS_RE.match(pdf_title):
+            # Printed from a browser: the author is the owner of the computer
+            pdf_title = raw_author = ""
         authors = split_authors(raw_author)
         raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
         if _MARKUP_RE.search(raw_keywords):
@@ -216,10 +220,15 @@ def extract_basic_metadata(
 
 
 def count_pages(pdf_path: Path) -> int:
-    """Return the number of pages, or 1 when pypdf cannot read the file."""
+    """Return the number of pages, or 1 when the file cannot be read.
+
+    Everything that chooses pages must count with the same library: pypdf cannot open some
+    encrypted PDFs that the converters read.
+    """
     try:
-        return max(len(PdfReader(str(pdf_path)).pages), 1)
-    except Exception:
+        with pdfium.PdfDocument(pdf_path) as pdf:
+            return max(len(pdf), 1)
+    except (OSError, pdfium.PdfiumError):
         return 1
 
 

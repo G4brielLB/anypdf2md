@@ -140,6 +140,10 @@ class Document:
     elapsed_seconds: float = 0.0
     # Offset in `markdown` where each page starts; only filled when the backend reports it exactly
     page_starts: dict[int, int] = field(default_factory=dict)
+    # Pages without text of their own because it finishes a paragraph of the page before
+    continued_pages: set[int] = field(default_factory=set)
+    # Hash of the PDF before the conversion, to notice that it was replaced meanwhile
+    source_sha256: str = ""
 
     @property
     def page_count(self) -> int:

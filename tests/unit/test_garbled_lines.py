@@ -46,3 +46,14 @@ def test_only_the_garbled_line_of_a_paragraph_changes() -> None:
 )
 def test_other_differences_are_left_alone(written: str, line: str) -> None:
     assert _restore(written, [line])[1] == written
+
+
+def test_a_line_written_twice_keeps_only_the_right_copy() -> None:
+    line = "Stability: Waxing and waning"
+    assert _restore(f"Stabilit Waxin and wanin {line}", [line])[1] == line
+
+
+def test_a_line_that_is_printed_twice_stays() -> None:
+    line = "Paid in full on this date"
+    assert _restore(f"{line} {line}", [line, line])[1] == f"{line} {line}"
+    assert _restore(f"{line} {line}", [line])[1] == f"{line} {line}"

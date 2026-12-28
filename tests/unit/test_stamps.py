@@ -151,7 +151,7 @@ def test_signature_without_text_is_reported_once_for_each_page(tmp_path: Path) -
     blank: dict[str, object] = {"text": "", "subtype": "/Widget"}
     _, warnings = _recover(_pdf(tmp_path / "a.pdf", blank, blank), tmp_path)
     assert [item.split(",")[0] for item in warnings if "signature" in item] == [
-        "Page 1: a digital signature has no text that can be read"
+        "Page 1: 2 digital signatures have no text that can be read"
     ]
 
 

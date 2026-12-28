@@ -65,7 +65,6 @@ def memory_notices(ranges: list[tuple[int, int]], profile: MemoryProfile, label:
     if free_gb < needed_gb:
         notices.append(
             f"Low memory: {label} may need about {needed_gb:.0f} GB and {free_gb:.1f} GB is free, "
-            "so this can be slow. Close other programs, or use a lighter backend such as "
-            "Marker (--backend marker, less accurate with equations)."
+            "so this can be slow. Close other programs to make it faster."
         )
     return notices

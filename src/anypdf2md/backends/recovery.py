@@ -55,6 +55,9 @@ _MAX_NEW_SHARE = 0.2  # Letters of a header that are not in any repeated line
 _SAME_TEXT = 0.95
 _SAME_OCR = 0.8
 _ASIDE_TYPES = {"aside_text", "page_aside_text"}
+_MARKUP = ("$", "<", "](", "`")
+# The hash or the identifier of a signed document, without its hyphens
+_CODE_RE = re.compile(r"(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{32,}")
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
@@ -144,22 +147,23 @@ class MissingContentRecovery:
             self._insertions.append(_Insertion(offset, page, 0, page_marker(page)))
 
     def _restore_stamps(self, pdf_path: Path, numbers: Iterable[int]) -> None:
-        unread: dict[str, list[int]] = {}
+        unread: dict[str, dict[int, int]] = {}
         for number, items in stamps(pdf_path, numbers).items():
             for item in items:
                 if not _plain(item.text) or _is_garbled(item.text):
                     kind = "digital signature" if item.is_signature else "stamp"
-                    pages = unread.setdefault(kind, [])
-                    if number not in pages:
-                        pages.append(number)
+                    pages = unread.setdefault(kind, {})
+                    pages[number] = pages.get(number, 0) + 1
                 elif not self._is_written(item.text):
                     text = escape_plain_text(item.text)
                     self._insertions.append(_Insertion(self._page_end(number), number, 8, text))
         for kind, pages in unread.items():
-            for number in pages:
+            for number, count in pages.items():
+                subject = f"a {kind} has" if count == 1 else f"{count} {kind}s have"
+                rest = "it is" if count == 1 else "they are"
                 self.warnings.append(
-                    f"Page {number}: a {kind} has no text that can be read, so it is not in the "
-                    "result. Check it in the original PDF."
+                    f"Page {number}: {subject} no text that can be read, so {rest} not in the "
+                    "result. Check the original PDF."
                 )
 
     def _warn_about_fields(self, pdf_path: Path, numbers: Iterable[int]) -> None:
@@ -215,6 +219,11 @@ class MissingContentRecovery:
     @cached_property
     def _letters(self) -> str:
         return _plain(_LINK_RE.sub(r"\1", self._markdown))
+
+    def _is_restored(self, text: str, number: int) -> bool:
+        """Tell whether it came back to this page in another way, such as in its header."""
+        letters = _plain(text)
+        return any(letters in _plain(x.text) for x in self._insertions if x.page == number)
 
     def _is_written(self, text: str) -> bool:
         letters = _plain(text)
@@ -299,18 +308,31 @@ class MissingContentRecovery:
         # A paragraph that crosses pages belongs to the block of the previous page
         nearby = self._markdown[self._page_start(number - 1) : self._page_start(number + 1)]
         written = _plain(_LINK_RE.sub(r"\1", nearby))
-        missing = join_words(missing)
+        # The margin of a block can reach the line below it, which MinerU did not read
+        unread = self._unread_lines(number, join_words(covered))
+        missing = [*join_words(missing), *unread]
         others = [
             *self._read_lines(number, join_words(covered)),
             *self._read_lines(number - 1, join_words(layers.lines.get(number - 1, []))),
         ]
-        new = _new_lines(missing, written, _without_copy(missing, others, written))
-        recovered = self._recover_numbers(number, covered, written)
+        lost = _without_copy(missing, others, written)
+        new = [
+            line
+            for line in _new_lines(missing, written, lost)
+            if line not in unread or (line in lost and not _is_garbled(line.text))
+        ]
+        recovered = self._recover_numbers(
+            number, [line for line in join_words(covered) if line not in new], written
+        )
         for cluster in _clusters(new, blocks):
             if sum(len(_plain(line.text)) for line in cluster) < 3:
                 continue
             # A block that cuts a sentence leaves loose words, so only a picture makes sense
-            is_cut = any(_is_neighbor(line.box, x.box) for line in cluster for x in covered)
+            is_cut = any(
+                _is_neighbor(line.box, x.box) and not any(covers(y.box, x.box) for y in unread)
+                for line in cluster
+                for x in covered
+            )
             if is_cut and sum(len(_plain(line.text)) for line in cluster) < _MIN_CUT_TEXT:
                 continue  # Usually a loose symbol of a formula at the edge of its block
             rows = (
@@ -327,6 +349,24 @@ class MissingContentRecovery:
                 f"Page {number}: text missing from the MinerU result was recovered from the PDF. "
                 f"Check its position: {sample!r}"
             )
+
+    def _unread_lines(self, number: int, lines: list[Line]) -> list[Line]:
+        """Return the lines in place of a block of plain text that does not have them."""
+        blocks = self._page_blocks(number)
+        read = self._read_lines(number, lines)
+        unread = []
+        for line in lines:
+            around = [block for block in blocks if covers(block.bbox, line.box)]
+            is_text = all(
+                block.kind in BODY_TYPES
+                and block.start is not None
+                # Formulas and links are written in another way
+                and not any(mark in text for text in block.texts for mark in _MARKUP)
+                for block in around
+            )
+            if around and is_text and line not in read:
+                unread.append(line)
+        return unread
 
     def _read_lines(self, number: int, lines: list[Line]) -> list[Line]:
         """Return the lines that MinerU wrote, unlike those inside a figure."""
@@ -349,9 +389,13 @@ class MissingContentRecovery:
             if block.kind in BODY_TYPES and block.kind != "table" and block.start is not None
         ]
         recovered: list[str] = []
-        for line in join_words(covered):
+        for line in covered:
             block = next((item for item in blocks if covers(item.bbox, line.box)), None)
-            if block is not None and _is_absent_number(line.text, written):
+            if (
+                block is not None
+                and _is_absent_number(line.text, written)
+                and not self._is_restored(line.text, number)
+            ):
                 text = escape_plain_text(line.text)
                 self._insertions.append(_Insertion(block.end, number, 5, text))
                 recovered.append(line.text)
@@ -423,11 +467,14 @@ class MissingContentRecovery:
     def _anchor(self, number: int, cluster: list[Line]) -> int:
         """Return the end of the closest block above, in the same column."""
         left, top, right, _ = union(cluster)
+        first = min(cluster, key=lambda line: line.box[1])
         placed = [b for b in self._page_blocks(number) if b.start is not None]
         above = [
             block
             for block in placed
-            if block.bbox[3] <= top + 0.01 and min(block.bbox[2], right) > max(block.bbox[0], left)
+            if block.bbox[1] < top
+            and (block.bbox[3] <= top + 0.01 or covers(block.bbox, first.box))
+            and min(block.bbox[2], right) > max(block.bbox[0], left)
         ]
         if above:
             return max(above, key=lambda block: block.bbox[3]).end
@@ -518,16 +565,18 @@ def _is_new(row: str, written: str) -> bool:
 
 
 def _is_absent_number(row: str, written: str) -> bool:
-    """Tell whether a line that is mainly a long number has one that is not written.
+    """Tell whether a line has a code, or is mainly a long number, that is not written.
 
     MinerU can find the block of such a line and still leave it out of the text.
     """
+    words = [_plain(word) for word in row.split()]
+    if any(_CODE_RE.fullmatch(word) and word not in written for word in words):
+        return True
     if _letter_count(row) >= _MIN_CUT_TEXT:
         return False
-    numbers = (_plain(word) for word in row.split())
     return any(
         number.isdecimal() and len(number) >= _MIN_ID_DIGITS and number not in written
-        for number in numbers
+        for number in words
     )
 
 

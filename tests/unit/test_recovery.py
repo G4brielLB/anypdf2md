@@ -329,3 +329,44 @@ def test_text_inside_a_figure_does_not_take_the_copy_of_another_line(tmp_path: P
     result, _ = _run(tmp_path, source, blocks, [page])
 
     assert result.count(_CASE) == 1
+
+
+def test_a_line_that_only_the_margin_of_a_block_reaches_is_recovered(tmp_path: Path) -> None:
+    """In small print, the block of a line is close enough to the next one to seem to have it."""
+    above = "Severe: Maximal"
+    blocks = [_block(1, "text", 288, 305, above), _block(1, "text", 314, 505, _NEXT)]
+    page: list[Text] = [(50, 300, above), (50, 311, _CASE), (50, 500, _NEXT)]
+
+    result, warnings = _run(tmp_path, f"{above}\n\n{_NEXT}", blocks, [page])
+
+    assert result.split("\n\n") == ["<!-- page: 1 -->", above, _CASE, _NEXT]
+    assert "Page 1" in warnings[0]
+
+
+def test_a_formula_inside_a_block_is_not_taken_for_a_lost_line(tmp_path: Path) -> None:
+    source = r"Here the value is $\\frac { a } { b }$ for every one of the cases"
+    blocks = [_block(1, "text", 280, 325, source)]
+    page: list[Text] = [(50, 300, "Here the value is a/b for"), (50, 320, "every one of the cases")]
+    result, warnings = _run(tmp_path, source, blocks, [page])
+    assert result == f"<!-- page: 1 -->\n\n{source}"
+    assert warnings == []
+
+
+@pytest.mark.parametrize("kind", ["text", "table"])
+def test_a_misread_hash_is_added(tmp_path: Path, kind: str) -> None:
+    right = "114c42c4c7528907a496dd57dacde782ba2ff3d91c97250da864ba06146b6fed"
+    wrong = right.replace("a496", " 496")
+    source = f"<table><tr><td>{wrong}</td></tr></table>" if kind == "table" else wrong
+    blocks = [_block(1, kind, 280, 325, source)]
+    blocks[0].image = "images/t.webp" if kind == "table" else ""
+    result, warnings = _run(tmp_path, source, blocks, [[(50, 300, right)]])
+    assert result.count(right) == 1
+    assert "Page 1" in warnings[0]
+
+
+def test_a_number_restored_as_a_header_is_not_added_again(tmp_path: Path) -> None:
+    lawsuit = "0019611-25.2011.4.01.3900"
+    blocks = [_block(1, "header", 288, 302, lawsuit), _block(1, "text", 299, 340, _QUESTION)]
+    page: list[Text] = [(50, 300, lawsuit), (50, 330, _QUESTION)]
+    result, _ = _run(tmp_path, _QUESTION, blocks, [page], running_text=True)
+    assert result.count(lawsuit) == 1

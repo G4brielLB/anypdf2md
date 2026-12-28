@@ -16,6 +16,7 @@ from anypdf2md.text_patterns import HEADING_RE, MATH_RE, find_own_doi
 
 # No word boundaries: dates come as "D:20240501..." and file names as "paper2024v2"
 _EMBEDDED_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})")
+_WEB_ADDRESS_RE = re.compile(r"https?:/|www\.", re.IGNORECASE)
 _MARKUP_RE = re.compile(r"</\w+>")
 _MD_TABLE_RE = re.compile(
     r"(?:^\|.+\|\s*\n^\|[\s:|-]+\|\s*\n(?:^\|.+\|\s*(?:\n|$))*)",
@@ -185,6 +186,9 @@ def extract_basic_metadata(
         raw_meta: Any = reader.metadata or {}
         pdf_title = str(raw_meta.get("/Title") or "").strip()
         raw_author = str(raw_meta.get("/Author") or "").strip()
+        if _WEB_ADDRESS_RE.match(pdf_title):
+            # Printed from a browser: the author is the owner of the computer
+            pdf_title = raw_author = ""
         authors = split_authors(raw_author)
         raw_keywords = str(raw_meta.get("/Keywords") or "").strip()
         if _MARKUP_RE.search(raw_keywords):

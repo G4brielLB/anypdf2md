@@ -1,13 +1,15 @@
 """Repairs lines that MinerU wrote with the letters out of order.
 
 It sometimes writes all the high letters of a line and then all the low ones: "Signed by" becomes
-"S i ne b g d y". The same line of the PDF text layer has them in the right order.
+"S i ne b g d y". The same line of the PDF text layer has them in the right order. It can also write
+a line twice, the first time without some letters.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from difflib import SequenceMatcher
 
 from anypdf2md.backends.mineru_layout import Block
 from anypdf2md.backends.text_layer import Line, covers, join_words
@@ -30,13 +32,31 @@ def restore_garbled_lines(
         if block.page not in joined:
             joined[block.page] = join_words(lines.get(block.page, []))
         inside = [x for x in joined[block.page] if covers(block.bbox, x.box)]
-        new = _restore(old, [x.text for x in sorted(inside, key=lambda x: x.box[1])])
+        inside.sort(key=lambda x: x.box[1])
+        new = _without_damaged_copy(old, " ".join(x.text for x in inside))
+        if new == old:
+            new = _restore(old, [x.text for x in inside])
         if new == old or (not block.is_running and markdown.count(old) != 1):
             continue
         if not block.is_running:
             markdown = markdown.replace(old, new)
         block.texts = (new, *block.texts[1:])
     return markdown
+
+
+def _without_damaged_copy(text: str, printed: str) -> str:
+    """Return what the PDF prints when the block has it twice, the first time with lost letters.
+
+    "Stability: Waxing" can come as "Stabilit Waxin Stability: Waxing", from a line cut too low.
+    """
+    ours, original = _letters(text).casefold(), _letters(printed).casefold()
+    if len(original) < _MIN_LETTERS or not 1.6 <= len(ours) / len(original) <= 2.05:
+        return text
+    damaged, copy = ours[: -len(original)], ours[-len(original) :]
+    is_copy = SequenceMatcher(None, copy, original, autojunk=False).ratio() >= _MIN_SHARE
+    # A damaged copy only lost letters: a line that is printed twice has all of them
+    is_damaged = damaged != original and _is_part(damaged, original)
+    return printed if is_copy and is_damaged else text
 
 
 def _restore(text: str, lines: Sequence[str]) -> str:

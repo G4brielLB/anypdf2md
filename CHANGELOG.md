@@ -33,6 +33,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). This project us
 - Letters such as "fi" and "ff" are read right in PDFs that were saved again by a program that stored another letter for them, such as Safari on macOS. "Defining" became "deyning", with no warning. The original PDF is not changed.
 - Letters at the border of two pieces of a line are no longer repeated in the text that is recovered from the PDF, as in "effifficiency".
 - With MinerU, a lost line is also recovered when the page has other lines with almost the same words, such as "Irritability: Maximal" in a list of clinical cases.
+- A line that MinerU leaves out between two others in small print is recovered. Before, it was taken as part of the line above, with no warning.
+- A line that MinerU writes twice, the first time with lost letters, such as `Stabilit Waxin Stability: Waxing`, is written once.
+- A long hash or document identifier that MinerU misreads is added from the PDF with a warning.
+- The number of a lawsuit that is restored as a header is no longer added again at the end of the page.
+- A PDF printed from a browser no longer gets the web address as its title, nor the owner of the computer as its author.
+- The warning about digital signatures without text says how many the page has.
+- The notice about low memory no longer suggests a command line option, which made no sense in Claude Desktop.
 
 ### Changed
 

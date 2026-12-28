@@ -395,7 +395,9 @@ def test_light_tier_runs_at_most_twice(tmp_path: Path) -> None:
     pdf = _pdf(tmp_path / "a.pdf", ["plain"] * 12)
     everything_joined = tuple(range(2, 13))
     with patch("anypdf2md.backends.mineru.plain_pages", side_effect=_all_but_the_last):
-        markdown, runs = _convert(pdf, 12, _config(), joined=everything_joined)
+        # All pages at once, whatever the memory of the computer
+        config = _config(pages_per_chunk=0)
+        markdown, runs = _convert(pdf, 12, config, joined=everything_joined)
     assert runs == [("1-12", "flash"), ("1-11", "flash"), ("all", "full")]
     assert markdown.count(SENTENCE) == 12
 
